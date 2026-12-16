@@ -140,8 +140,17 @@
             <div class="wheel-pointer" aria-hidden="true">▼</div>
             <canvas id="wheel-canvas" class="wheel-canvas"></canvas>
           </div>
+          <div class="power-meter-wrap" aria-label="Jauge de puissance de la roue">
+            <div class="power-meter-header">
+              <span>PUISSANCE</span>
+              <span id="power-label">Maintenez TOURNER ou glissez la roue</span>
+            </div>
+            <div class="power-track">
+              <div id="power-fill" class="power-fill" style="width: 0%"></div>
+            </div>
+          </div>
           <div class="action-row">
-            <button id="btn-spin" class="btn-primary">TOURNER LA ROUE</button>
+            <button id="btn-spin" class="btn-primary">TOURNER</button>
             <button id="btn-buy-vowel" class="btn-secondary">VOYELLE (250 €)</button>
             <button id="btn-solve" class="btn-accent">PROPOSER</button>
           </div>

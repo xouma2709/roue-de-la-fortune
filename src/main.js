@@ -791,17 +791,74 @@ function nextPlayerTurn(reasonMsg, mood = 'speaking') {
   state.aiTimeout = setTimeout(() => beginPlayerTurn(), 1100);
 }
 
-function triggerSpin(power = 1) {
+const powerFill = document.getElementById('power-fill');
+const powerLabel = document.getElementById('power-label');
+let chargingRaf = null;
+let isChargingSpin = false;
+let currentPower = 0.5;
+let chargeDir = 1;
+
+function setPowerMeterUI(power, text = null) {
+  const pct = Math.round(power * 100);
+  if (powerFill) powerFill.style.width = `${pct}%`;
+  if (powerLabel) {
+    if (text) powerLabel.textContent = text;
+    else if (pct < 35) powerLabel.textContent = `Doux (${pct}%)`;
+    else if (pct < 70) powerLabel.textContent = `Moyen (${pct}%)`;
+    else if (pct < 92) powerLabel.textContent = `Fort (${pct}%)`;
+    else powerLabel.textContent = `MAX ! (${pct}%)`;
+  }
+}
+
+function triggerSpin(power = 0.55) {
   if (wheel.isSpinning) return;
   el.btnSpin.disabled = true;
   el.btnBuyVowel.disabled = true;
   el.btnSolve.disabled = true;
   el.wheelCanvas.dataset.disabled = 'true';
-  setHostMessage(`${state.players[state.activePlayer].name} fait tourner la roue...`);
+  setPowerMeterUI(power);
+  setHostMessage(`${state.players[state.activePlayer].name} lance la roue (${Math.round(power * 100)}%)...`);
   wheel.spin(power);
 }
 
-el.btnSpin.addEventListener('click', () => triggerSpin(1));
+function startChargeSpin(e) {
+  if (el.btnSpin.disabled || wheel.isSpinning) return;
+  e.preventDefault();
+  sound.init();
+  isChargingSpin = true;
+  currentPower = 0.15;
+  chargeDir = 1;
+  setPowerMeterUI(currentPower);
+
+  const tickCharge = () => {
+    if (!isChargingSpin) return;
+    currentPower += chargeDir * 0.018;
+    if (currentPower >= 1) {
+      currentPower = 1;
+      chargeDir = -1;
+    } else if (currentPower <= 0.15) {
+      currentPower = 0.15;
+      chargeDir = 1;
+    }
+    setPowerMeterUI(currentPower);
+    chargingRaf = requestAnimationFrame(tickCharge);
+  };
+  cancelAnimationFrame(chargingRaf);
+  chargingRaf = requestAnimationFrame(tickCharge);
+}
+
+function releaseChargeSpin() {
+  if (!isChargingSpin) return;
+  isChargingSpin = false;
+  cancelAnimationFrame(chargingRaf);
+  // Si clic très bref (< 20%), on garde la puissance dosée minimale ou moyenne douce
+  const finalPower = Math.max(0.18, currentPower);
+  triggerSpin(finalPower);
+}
+
+el.btnSpin.addEventListener('pointerdown', startChargeSpin);
+window.addEventListener('pointerup', releaseChargeSpin);
+window.addEventListener('pointercancel', releaseChargeSpin);
 
 function handleWheelResult(segment) {
   if (state.phase === 'final_spin') {

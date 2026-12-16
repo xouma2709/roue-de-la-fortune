@@ -48,20 +48,25 @@ export class WheelRenderer {
     this.canvas.addEventListener('pointerup', (e) => {
       if (this.isSpinning || this.canvas.dataset.disabled === 'true') return;
       const dy = Math.abs(e.clientY - startY);
-      const dt = Math.max(16, performance.now() - startTime);
-      if (dy > 25 && dt < 600) {
-        const power = Math.min(1.35, Math.max(0.75, dy / 180));
+      const dt = Math.max(20, performance.now() - startTime);
+      if (dy > 20 && dt < 700) {
+        // Vitesse réelle du geste (px/ms) convertie en puissance 0.15 .. 1.0
+        const speed = dy / dt;
+        const power = Math.min(1, Math.max(0.18, speed / 1.4));
         if (this.onSwipeSpin) this.onSwipeSpin(power);
       }
     });
   }
 
-  spin(power = 1) {
+  spin(power = 0.55) {
     if (this.isSpinning || !this.segments.length) return;
     sound.init();
     this.isSpinning = true;
-    // Impulsion aléatoire réaliste
-    this.velocity = (0.34 + Math.random() * 0.16) * power;
+    const clamped = Math.min(1, Math.max(0.15, power));
+    // Physique réaliste : la puissance dosée contrôle directement la vitesse initiale
+    // (micro-variation réaliste de ±1.5% seulement, pas du pur hasard)
+    const microJitter = 0.985 + Math.random() * 0.03;
+    this.velocity = (0.14 + clamped * 0.42) * microJitter;
     this.lastPegIndex = this.getPointerSegmentIndex();
 
     const step = () => {
