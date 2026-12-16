@@ -9,12 +9,22 @@ import {
   onAuthStateChanged,
 } from 'firebase/auth';
 
-const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID;
+const databaseURL = (import.meta.env.VITE_FIREBASE_DATABASE_URL || '').trim();
+const inferredProjectId = (() => {
+  const m = databaseURL.match(/^https?:\/\/([a-z0-9-]+?)(?:-default-rtdb)?\./i);
+  return m ? m[1] : undefined;
+})();
+
+const projectId = (import.meta.env.VITE_FIREBASE_PROJECT_ID || '').trim() || inferredProjectId;
+const authDomain =
+  (import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '').trim() ||
+  (projectId ? `${projectId}.firebaseapp.com` : undefined);
+
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || (projectId ? `${projectId}.firebaseapp.com` : undefined),
+  apiKey: (import.meta.env.VITE_FIREBASE_API_KEY || '').trim(),
+  authDomain,
   projectId,
-  databaseURL: import.meta.env.VITE_FIREBASE_DATABASE_URL,
+  databaseURL,
 };
 
 export const isFirebaseConfigured = Boolean(
