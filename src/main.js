@@ -15,14 +15,14 @@ import { sound } from './sound.js';
 import { WheelRenderer } from './wheelCanvas.js';
 import { renderBoard } from './board.js';
 import {
-  isSupabaseConfigured,
+  isFirebaseConfigured,
   fetchRemotePuzzles,
   addRemotePuzzle,
   createOnlineRoom,
   joinOnlineRoom,
   updateOnlineRoom,
   subscribeToRoom,
-} from './supabaseClient.js';
+} from './firebaseClient.js';
 
 // --- Enregistrement PWA Service Worker & Install prompt ---
 if ('serviceWorker' in navigator) {
@@ -255,7 +255,7 @@ function loadLocalCustomPuzzles() {
   }
 }
 loadLocalCustomPuzzles();
-if (isSupabaseConfigured) {
+if (isFirebaseConfigured) {
   fetchRemotePuzzles().then((list) => registerExtraPuzzles(list));
 }
 
@@ -397,9 +397,9 @@ function updateSetupUI() {
   el.inputP3.classList.toggle('hidden', state.mode !== 'local' || state.localCount < 3);
 
   if (state.mode === 'online') {
-    el.onlineStatusBadge.textContent = isSupabaseConfigured
-      ? '🟢 Supabase Realtime connecté'
-      : '⚠️ Ajoutez VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY sur Vercel';
+    el.onlineStatusBadge.textContent = isFirebaseConfigured
+      ? '🟢 Firebase Realtime connecté'
+      : '⚠️ Ajoutez VITE_FIREBASE_API_KEY et VITE_FIREBASE_DATABASE_URL sur Vercel';
   }
 }
 
@@ -420,8 +420,8 @@ el.modeOnline.addEventListener('click', () => {
 
 // --- Modale Ajouter une énigme ---
 el.btnAddPuzzle.addEventListener('click', () => {
-  el.puzzleStorageHint.textContent = isSupabaseConfigured
-    ? 'Enregistrée sur Supabase + cet appareil'
+  el.puzzleStorageHint.textContent = isFirebaseConfigured
+    ? 'Enregistrée sur Firebase + cet appareil'
     : 'Enregistrée sur cet appareil (hors-ligne)';
   el.modalAddPuzzle.classList.remove('hidden');
   el.newPuzzleCat.focus();
@@ -447,7 +447,7 @@ el.addPuzzleForm.addEventListener('submit', async (e) => {
     // ignore
   }
 
-  if (isSupabaseConfigured) {
+  if (isFirebaseConfigured) {
     await addRemotePuzzle(category, text, isFinal);
   }
 
