@@ -34,17 +34,15 @@
 
     <!-- ÉCRAN D'ACCUEIL -->
     <main id="screen-home" class="screen screen-home">
-      <section class="hero-card">
-        <div class="presenter-hero">
-          <div class="mascot-stage">
-            <div id="hero-presenter-avatar" class="presenter-avatar-lg mascot-idle">🎙️</div>
-            <span class="mascot-bowtie" aria-hidden="true">🎀</span>
-            <span class="mascot-mic" aria-hidden="true">🎤</span>
-          </div>
-          <p class="hero-kicker" id="hero-presenter-label">PRÉSENTÉ PAR ARTHUR</p>
+      <section class="hero-card hero-with-arthur">
+        <div class="arthur-hero-wrap">
+          <img id="hero-presenter-avatar" class="arthur-full-img mascot-idle" src="/arthur-full.png" alt="Arthur, présentateur de La Roue de la Fortune" />
         </div>
-        <h1 class="hero-title">LA ROUE DE LA FORTUNE</h1>
-        <p class="hero-subtitle">Énigme rapide, 3 manches avec Banqueroute, Joker, Mystère, Hold-Up et Grande Finale à 100 000 €.</p>
+        <div class="hero-copy">
+          <p class="hero-kicker" id="hero-presenter-label">PRÉSENTÉ PAR ARTHUR</p>
+          <h1 class="hero-title">LA ROUE DE LA FORTUNE</h1>
+          <p class="hero-subtitle">Énigme rapide, 3 manches, Banqueroute, Joker, Mystère, Hold-Up et Grande Finale à 100 000 €.</p>
+        </div>
       </section>
 
       <section class="setup-card">
@@ -107,12 +105,6 @@
           </div>
         </div>
 
-        <div class="presenter-setup-row">
-          <input id="input-presenter-name" class="text-input" type="text" maxlength="18" placeholder="Prénom du présentateur" />
-          <label class="btn-ghost btn-upload" for="input-presenter-photo">📷 Photo</label>
-          <input id="input-presenter-photo" type="file" accept="image/*" class="hidden" />
-        </div>
-
         <button id="btn-start-game" class="btn-primary btn-lg">LANCER L'ÉMISSION</button>
         <button id="btn-install-home" class="btn-ghost" type="button">📲 Installer l'application sur le téléphone</button>
       </section>
@@ -132,13 +124,10 @@
         <div id="puzzle-board" class="puzzle-board" aria-live="polite"></div>
       </section>
 
-      <!-- Bandeau animateur avec mascotte Arthur -->
-      <div class="host-row">
-        <div class="mascot-mini-wrap">
-          <div id="game-presenter-avatar" class="presenter-avatar-sm">🎙️</div>
-          <span class="mascot-mic-sm" aria-hidden="true">🎤</span>
-        </div>
-        <div id="host-banner" class="host-banner" role="status" aria-live="polite">
+      <!-- Arthur présentateur intégré au plateau avec bulle TV -->
+      <div class="host-row arthur-stage-row">
+        <img id="game-presenter-avatar" class="arthur-bust-img" src="/arthur-bust.png" alt="Arthur" />
+        <div id="host-banner" class="host-banner speech-bubble" role="status" aria-live="polite">
           Bienvenue sur le plateau !
         </div>
       </div>
@@ -262,7 +251,8 @@
 
     <!-- MODALE : FIN DE MANCHE / FIN D'ÉMISSION -->
     <div id="modal-summary" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-      <div class="modal-card">
+      <div class="modal-card modal-with-arthur">
+        <img class="arthur-modal-img" src="/arthur-bust.png" alt="Arthur" />
         <h2 id="modal-summary-title" class="modal-title">Bravo !</h2>
         <p id="modal-summary-answer" class="summary-answer"></p>
         <p id="modal-summary-desc" class="modal-desc"></p>

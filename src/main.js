@@ -187,73 +187,10 @@ const el = {
   btnSummaryNext: document.getElementById('btn-summary-next'),
 };
 
-// --- Présentateur personnalisé (photo + prénom, sauvegardés localement) ---
-const PRESENTER_PHOTO_KEY = 'roue_presenter_photo';
-const PRESENTER_NAME_KEY = 'roue_presenter_name';
-const DEFAULT_PRESENTER_NAME = 'Arthur';
-
+// --- Présentateur officiel : Arthur (mascotte 3D intégrée) ---
 function getPresenterName() {
-  const stored = localStorage.getItem(PRESENTER_NAME_KEY);
-  return stored !== null ? stored : DEFAULT_PRESENTER_NAME;
+  return 'Arthur';
 }
-
-function applyPresenterUI() {
-  const savedPhoto = localStorage.getItem(PRESENTER_PHOTO_KEY);
-  const savedName = getPresenterName();
-  if (el.inputPresenterName && !el.inputPresenterName.value && savedName) {
-    el.inputPresenterName.value = savedName;
-  }
-
-  const label = savedName ? `PRÉSENTÉ PAR ${savedName.toUpperCase()}` : 'ÉDITION TÉLÉVISÉE OFFICIELLE';
-  el.heroPresenterLabel.textContent = label;
-
-  const setAvatar = (container, src) => {
-    container.innerHTML = '';
-    const img = document.createElement('img');
-    img.src = src;
-    img.alt = savedName || 'Présentateur';
-    img.onerror = () => {
-      container.textContent = '🎙️';
-    };
-    container.appendChild(img);
-  };
-
-  const photoSrc = savedPhoto || '/presenter.jpg';
-  setAvatar(el.heroPresenterAvatar, photoSrc);
-  setAvatar(el.gamePresenterAvatar, photoSrc);
-}
-
-el.inputPresenterName.addEventListener('input', () => {
-  localStorage.setItem(PRESENTER_NAME_KEY, el.inputPresenterName.value.trim());
-  applyPresenterUI();
-});
-
-el.inputPresenterPhoto.addEventListener('change', (e) => {
-  const file = e.target.files?.[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = () => {
-    const img = new Image();
-    img.onload = () => {
-      // Redimensionner proprement en carré 256x256 pour localStorage
-      const canvas = document.createElement('canvas');
-      canvas.width = 256;
-      canvas.height = 256;
-      const ctx = canvas.getContext('2d');
-      const minSide = Math.min(img.width, img.height);
-      const sx = (img.width - minSide) / 2;
-      const sy = (img.height - minSide) / 2;
-      ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, 256, 256);
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-      localStorage.setItem(PRESENTER_PHOTO_KEY, dataUrl);
-      applyPresenterUI();
-    };
-    img.src = reader.result;
-  };
-  reader.readAsDataURL(file);
-});
-
-applyPresenterUI();
 
 // --- État global de la partie ---
 const state = {

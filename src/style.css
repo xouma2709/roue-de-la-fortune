@@ -993,3 +993,108 @@ html, body {
   padding: 6px 10px;
   font-size: 0.72rem;
 }
+
+/* Intégration 3D complète d'Arthur dans l'application */
+.hero-with-arthur {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  align-items: end;
+  gap: 10px;
+  text-align: left;
+  padding: 14px 16px 0 10px;
+  overflow: visible;
+  position: relative;
+}
+
+.arthur-hero-wrap {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+}
+
+.arthur-hero-wrap::before {
+  content: '';
+  position: absolute;
+  bottom: 10px;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(251, 191, 36, 0.42) 0%, transparent 72%);
+  pointer-events: none;
+}
+
+.arthur-full-img {
+  position: relative;
+  z-index: 2;
+  width: 112px;
+  height: auto;
+  margin-top: -18px;
+  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.55));
+}
+
+.hero-copy {
+  padding-bottom: 14px;
+}
+
+.hero-with-arthur .hero-title {
+  font-size: 1.42rem;
+  margin-bottom: 6px;
+}
+
+.hero-with-arthur .hero-subtitle {
+  font-size: 0.82rem;
+}
+
+.arthur-stage-row {
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.arthur-bust-img {
+  width: 66px;
+  height: auto;
+  flex-shrink: 0;
+  margin-bottom: -4px;
+  filter: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.5));
+  transform-origin: bottom center;
+}
+
+.arthur-bust-img.is-speaking {
+  animation: hostBounce 0.38s ease;
+}
+
+.arthur-bust-img.is-celebrating {
+  animation: mascotCelebrate 0.65s ease;
+  filter: drop-shadow(0 0 14px rgba(250, 204, 21, 0.85));
+}
+
+.arthur-bust-img.is-shocked {
+  animation: mascotShock 0.45s ease;
+}
+
+.speech-bubble {
+  position: relative;
+  background: rgba(15, 45, 85, 0.92);
+  border: 1.5px solid rgba(251, 191, 36, 0.45);
+  border-radius: 14px 14px 14px 4px;
+  min-height: 48px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+
+.modal-with-arthur {
+  position: relative;
+  padding-top: 56px;
+  margin-top: 34px;
+}
+
+.arthur-modal-img {
+  position: absolute;
+  top: -54px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 96px;
+  height: auto;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.55));
+}
