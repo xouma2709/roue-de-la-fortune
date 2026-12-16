@@ -746,3 +746,173 @@ html, body {
   line-height: 1.4;
   color: #e2e8f0;
 }
+
+/* 3 onglets mode de jeu */
+.segmented-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+/* Mascotte TV animée Arthur */
+.mascot-stage {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mascot-idle {
+  animation: mascotFloat 3.2s ease-in-out infinite;
+}
+
+.mascot-bowtie {
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 1.15rem;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.7));
+}
+
+.mascot-mic {
+  position: absolute;
+  right: -8px;
+  bottom: 4px;
+  font-size: 1.3rem;
+  transform: rotate(-18deg);
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.7));
+}
+
+.mascot-mini-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.mascot-mic-sm {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  font-size: 0.85rem;
+  transform: rotate(-15deg);
+}
+
+.presenter-avatar-sm.is-celebrating {
+  animation: mascotCelebrate 0.65s ease;
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.85);
+}
+
+.presenter-avatar-sm.is-shocked {
+  animation: mascotShock 0.45s ease;
+  border-color: var(--coral);
+}
+
+@keyframes mascotFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes mascotCelebrate {
+  0% { transform: scale(1) rotate(0deg); }
+  30% { transform: scale(1.22) rotate(-8deg); }
+  60% { transform: scale(1.22) rotate(8deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+@keyframes mascotShock {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px) rotate(-6deg); }
+  75% { transform: translateX(5px) rotate(6deg); }
+}
+
+/* Panneau Multijoueur En Ligne */
+.online-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: rgba(6, 21, 41, 0.65);
+  border: 1px solid rgba(14, 165, 233, 0.3);
+}
+
+.online-badge {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #7dd3fc;
+  text-align: center;
+}
+
+.online-join-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.join-input-wrap {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  gap: 8px;
+}
+
+.code-input {
+  text-transform: uppercase;
+  text-align: center;
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+}
+
+.online-lobby {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lobby-code-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid var(--surface-border);
+  font-size: 0.82rem;
+}
+
+.lobby-code-box strong {
+  font-family: 'Montserrat', sans-serif;
+  font-size: 1.25rem;
+  letter-spacing: 0.18em;
+  color: var(--gold-light);
+}
+
+.lobby-players-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.lobby-players-list li {
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.lobby-wait-msg {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.86rem;
+  color: #e2e8f0;
+}

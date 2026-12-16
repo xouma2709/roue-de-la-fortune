@@ -25,6 +25,7 @@
         <span id="phase-badge" class="phase-label">PLATEAU TV</span>
       </div>
       <div class="top-actions">
+        <button id="btn-add-puzzle" class="icon-btn" title="Ajouter une énigme" aria-label="Ajouter une énigme">＋</button>
         <button id="btn-install" class="icon-btn hidden" title="Installer l'application" aria-label="Installer l'application">📲</button>
         <button id="btn-rules" class="icon-btn" title="Règles du jeu" aria-label="Règles du jeu">?</button>
         <button id="btn-mute" class="icon-btn" title="Son" aria-label="Activer ou couper le son">🔊</button>
@@ -35,8 +36,12 @@
     <main id="screen-home" class="screen screen-home">
       <section class="hero-card">
         <div class="presenter-hero">
-          <div id="hero-presenter-avatar" class="presenter-avatar-lg">🎙️</div>
-          <p class="hero-kicker" id="hero-presenter-label">ÉDITION TÉLÉVISÉE OFFICIELLE</p>
+          <div class="mascot-stage">
+            <div id="hero-presenter-avatar" class="presenter-avatar-lg mascot-idle">🎙️</div>
+            <span class="mascot-bowtie" aria-hidden="true">🎀</span>
+            <span class="mascot-mic" aria-hidden="true">🎤</span>
+          </div>
+          <p class="hero-kicker" id="hero-presenter-label">PRÉSENTÉ PAR ARTHUR</p>
         </div>
         <h1 class="hero-title">LA ROUE DE LA FORTUNE</h1>
         <p class="hero-subtitle">Énigme rapide, 3 manches avec Banqueroute, Joker, Mystère, Hold-Up et Grande Finale à 100 000 €.</p>
@@ -45,9 +50,10 @@
       <section class="setup-card">
         <div class="field-group">
           <label class="field-label">Mode de jeu</label>
-          <div class="segmented" role="radiogroup" aria-label="Mode de jeu">
-            <button id="mode-solo" class="seg-btn is-active" data-mode="solo">Solo vs 2 IA</button>
-            <button id="mode-local" class="seg-btn" data-mode="local">2–3 Joueurs</button>
+          <div class="segmented segmented-3" role="radiogroup" aria-label="Mode de jeu">
+            <button id="mode-solo" class="seg-btn is-active" data-mode="solo">Solo vs IA</button>
+            <button id="mode-local" class="seg-btn" data-mode="local">Local</button>
+            <button id="mode-online" class="seg-btn" data-mode="online">En ligne</button>
           </div>
         </div>
 
@@ -60,13 +66,34 @@
         </div>
 
         <div id="players-inputs" class="players-inputs">
-          <input id="input-p1" class="text-input" type="text" maxlength="14" value="Vous" placeholder="Nom Joueur 1" />
+          <input id="input-p1" class="text-input" type="text" maxlength="14" value="Vous" placeholder="Votre prénom" />
           <input id="input-p2" class="text-input hidden" type="text" maxlength="14" value="Joueur 2" placeholder="Nom Joueur 2" />
           <input id="input-p3" class="text-input hidden" type="text" maxlength="14" value="Joueur 3" placeholder="Nom Joueur 3" />
         </div>
 
+        <!-- Panneau Multijoueur en ligne (Supabase Realtime) -->
+        <div id="online-panel" class="online-panel hidden">
+          <div id="online-status-badge" class="online-badge">Connexion temps réel Supabase</div>
+          <div id="online-join-row" class="online-join-row">
+            <button id="btn-create-room" class="btn-primary">Créer une salle</button>
+            <div class="join-input-wrap">
+              <input id="input-room-code" class="text-input code-input" type="text" maxlength="4" placeholder="CODE" />
+              <button id="btn-join-room" class="btn-secondary">Rejoindre</button>
+            </div>
+          </div>
+          <div id="online-lobby" class="online-lobby hidden">
+            <div class="lobby-code-box">
+              <span>CODE DE LA SALLE :</span>
+              <strong id="lobby-code-display">----</strong>
+            </div>
+            <ul id="lobby-players-list" class="lobby-players-list"></ul>
+            <button id="btn-start-online" class="btn-primary btn-lg hidden">DÉMARRER L'ÉMISSION EN LIGNE</button>
+            <p id="lobby-wait-msg" class="lobby-wait-msg">En attente de l'hôte...</p>
+          </div>
+        </div>
+
         <div class="presenter-setup-row">
-          <input id="input-presenter-name" class="text-input" type="text" maxlength="18" placeholder="Prénom du présentateur (optionnel)" />
+          <input id="input-presenter-name" class="text-input" type="text" maxlength="18" placeholder="Prénom du présentateur" />
           <label class="btn-ghost btn-upload" for="input-presenter-photo">📷 Photo</label>
           <input id="input-presenter-photo" type="file" accept="image/*" class="hidden" />
         </div>
@@ -89,9 +116,12 @@
         <div id="puzzle-board" class="puzzle-board" aria-live="polite"></div>
       </section>
 
-      <!-- Bandeau animateur avec présentateur -->
+      <!-- Bandeau animateur avec mascotte Arthur -->
       <div class="host-row">
-        <div id="game-presenter-avatar" class="presenter-avatar-sm">🎙️</div>
+        <div class="mascot-mini-wrap">
+          <div id="game-presenter-avatar" class="presenter-avatar-sm">🎙️</div>
+          <span class="mascot-mic-sm" aria-hidden="true">🎤</span>
+        </div>
         <div id="host-banner" class="host-banner" role="status" aria-live="polite">
           Bienvenue sur le plateau !
         </div>
@@ -182,6 +212,26 @@
           <li><strong>Grande Finale :</strong> Le meilleur candidat tourne la Petite Roue (5 000 € à 100 000 €), reçoit <strong>R, S, T, L, N, E</strong>, choisit 3 consonnes + 1 voyelle et a 15 secondes pour gagner !</li>
         </ul>
         <button id="btn-close-rules" class="btn-primary">Compris !</button>
+      </div>
+    </div>
+
+    <!-- MODALE : AJOUTER UNE ÉNIGME -->
+    <div id="modal-add-puzzle" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <h2 class="modal-title">Ajouter une énigme</h2>
+        <p class="modal-sub" id="puzzle-storage-hint">Enregistrée sur Supabase + cet appareil</p>
+        <form id="add-puzzle-form" class="solve-form">
+          <input id="new-puzzle-cat" class="text-input" type="text" maxlength="18" placeholder="Catégorie (ex: FAMILLE, CINEMA)" required />
+          <input id="new-puzzle-text" class="text-input" type="text" maxlength="44" placeholder="Énigme (ex: BON ANNIVERSAIRE ARTHUR)" required />
+          <label class="checkbox-row">
+            <input id="new-puzzle-final" type="checkbox" />
+            <span>Énigme pour la Grande Finale</span>
+          </label>
+          <div class="modal-actions">
+            <button type="button" id="btn-cancel-puzzle" class="btn-ghost">Annuler</button>
+            <button type="submit" class="btn-primary">Enregistrer</button>
+          </div>
+        </form>
       </div>
     </div>
 

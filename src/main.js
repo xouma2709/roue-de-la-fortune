@@ -1,5 +1,5 @@
 import './style.css';
-import { PUZZLES, normalizeFrench, pickUniquePuzzles, pickFinalPuzzle } from './puzzles.js';
+import { PUZZLES, normalizeFrench, pickUniquePuzzles, pickFinalPuzzle, registerExtraPuzzles } from './puzzles.js';
 import {
   VOWEL_COST,
   TOSSUP_REWARD,
@@ -14,6 +14,15 @@ import {
 import { sound } from './sound.js';
 import { WheelRenderer } from './wheelCanvas.js';
 import { renderBoard } from './board.js';
+import {
+  isSupabaseConfigured,
+  fetchRemotePuzzles,
+  addRemotePuzzle,
+  createOnlineRoom,
+  joinOnlineRoom,
+  updateOnlineRoom,
+  subscribeToRoom,
+} from './supabaseClient.js';
 
 // --- Enregistrement PWA Service Worker & Install prompt ---
 if ('serviceWorker' in navigator) {
@@ -40,13 +49,26 @@ btnInstall.addEventListener('click', async () => {
 // --- Sélecteurs DOM ---
 const el = {
   phaseBadge: document.getElementById('phase-badge'),
+  btnAddPuzzle: document.getElementById('btn-add-puzzle'),
   btnRules: document.getElementById('btn-rules'),
   btnMute: document.getElementById('btn-mute'),
   screenHome: document.getElementById('screen-home'),
   screenGame: document.getElementById('screen-game'),
   modeSolo: document.getElementById('mode-solo'),
   modeLocal: document.getElementById('mode-local'),
+  modeOnline: document.getElementById('mode-online'),
   localCountGroup: document.getElementById('local-count-group'),
+  onlinePanel: document.getElementById('online-panel'),
+  onlineStatusBadge: document.getElementById('online-status-badge'),
+  onlineJoinRow: document.getElementById('online-join-row'),
+  btnCreateRoom: document.getElementById('btn-create-room'),
+  inputRoomCode: document.getElementById('input-room-code'),
+  btnJoinRoom: document.getElementById('btn-join-room'),
+  onlineLobby: document.getElementById('online-lobby'),
+  lobbyCodeDisplay: document.getElementById('lobby-code-display'),
+  lobbyPlayersList: document.getElementById('lobby-players-list'),
+  btnStartOnline: document.getElementById('btn-start-online'),
+  lobbyWaitMsg: document.getElementById('lobby-wait-msg'),
   inputP1: document.getElementById('input-p1'),
   inputP2: document.getElementById('input-p2'),
   inputP3: document.getElementById('input-p3'),
@@ -56,6 +78,14 @@ const el = {
   heroPresenterLabel: document.getElementById('hero-presenter-label'),
   gamePresenterAvatar: document.getElementById('game-presenter-avatar'),
   btnStartGame: document.getElementById('btn-start-game'),
+
+  modalAddPuzzle: document.getElementById('modal-add-puzzle'),
+  puzzleStorageHint: document.getElementById('puzzle-storage-hint'),
+  addPuzzleForm: document.getElementById('add-puzzle-form'),
+  newPuzzleCat: document.getElementById('new-puzzle-cat'),
+  newPuzzleText: document.getElementById('new-puzzle-text'),
+  newPuzzleFinal: document.getElementById('new-puzzle-final'),
+  btnCancelPuzzle: document.getElementById('btn-cancel-puzzle'),
 
   scoreboard: document.getElementById('scoreboard'),
   categoryName: document.getElementById('category-name'),
@@ -199,21 +229,71 @@ const state = {
   finalSecondsLeft: 15,
   aiTimeout: null,
   summaryCallback: null,
+  // Multijoueur en ligne (Supabase Realtime)
+  myPlayerId: localStorage.getItem('roue_player_id') || (() => {
+    const id = 'p_' + Math.random().toString(36).slice(2, 10);
+    localStorage.setItem('roue_player_id', id);
+    return id;
+  })(),
+  onlineRoomCode: null,
+  isOnlineHost: false,
+  onlineChannel: null,
 };
 
 const wheel = new WheelRenderer(el.wheelCanvas, handleWheelResult);
 wheel.onSwipeSpin = (power) => triggerSpin(power);
 window.addEventListener('resize', () => wheel.resize());
 
-// --- Helpers UI ---
+// --- Chargement des énigmes personnalisées (localStorage + Supabase) ---
+const CUSTOM_PUZZLES_KEY = 'roue_custom_puzzles';
+function loadLocalCustomPuzzles() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CUSTOM_PUZZLES_KEY) || '[]');
+    registerExtraPuzzles(saved);
+  } catch {
+    // ignore
+  }
+}
+loadLocalCustomPuzzles();
+if (isSupabaseConfigured) {
+  fetchRemotePuzzles().then((list) => registerExtraPuzzles(list));
+}
+
+// --- Helpers UI & Mascotte Arthur ---
 const fmtMoney = (n) => `${n.toLocaleString('fr-FR')} €`;
 
-function setHostMessage(msg) {
+function setHostMessage(msg, mood = 'speaking') {
   const name = getPresenterName();
   el.hostBanner.textContent = name ? `${name} : « ${msg} »` : msg;
-  el.gamePresenterAvatar.classList.remove('is-speaking');
+  el.gamePresenterAvatar.classList.remove('is-speaking', 'is-celebrating', 'is-shocked');
   void el.gamePresenterAvatar.offsetWidth;
-  el.gamePresenterAvatar.classList.add('is-speaking');
+  if (mood === 'celebrate') el.gamePresenterAvatar.classList.add('is-celebrating');
+  else if (mood === 'shock') el.gamePresenterAvatar.classList.add('is-shocked');
+  else el.gamePresenterAvatar.classList.add('is-speaking');
+}
+
+function isMyOnlineTurn() {
+  if (state.mode !== 'online') return true;
+  const active = state.players[state.activePlayer];
+  return Boolean(active && active.id === state.myPlayerId);
+}
+
+function syncOnlineState(hostMsg = null) {
+  if (state.mode !== 'online' || !state.onlineRoomCode) return;
+  updateOnlineRoom(state.onlineRoomCode, {
+    status: state.phase === 'home' ? 'finished' : 'playing',
+    game_state: {
+      phase: state.phase,
+      roundNumber: state.roundNumber,
+      activePlayer: state.activePlayer,
+      players: state.players,
+      currentPuzzle: state.currentPuzzle,
+      revealed: [...state.revealed],
+      usedLetters: [...state.usedLetters],
+      hostMsg: hostMsg || el.hostBanner.textContent,
+      updatedBy: state.myPlayerId,
+    },
+  });
 }
 
 function showPlayView(viewName) {
@@ -255,7 +335,7 @@ function refreshBoard(newChar = null) {
 
 function updateActionButtons() {
   const player = state.players[state.activePlayer];
-  const isHumanTurn = player && !player.isAI && !wheel.isSpinning;
+  const isHumanTurn = player && !player.isAI && !wheel.isSpinning && isMyOnlineTurn();
   const remainingVowels = VOWELS.some((v) => !state.usedLetters.has(v));
   const remainingConsonants = CONSONANTS.some((c) => !state.usedLetters.has(c));
 
@@ -308,10 +388,19 @@ function openSummaryModal(title, answer, desc, btnLabel, onNext) {
 function updateSetupUI() {
   el.modeSolo.classList.toggle('is-active', state.mode === 'solo');
   el.modeLocal.classList.toggle('is-active', state.mode === 'local');
+  el.modeOnline.classList.toggle('is-active', state.mode === 'online');
   el.localCountGroup.classList.toggle('hidden', state.mode !== 'local');
+  el.onlinePanel.classList.toggle('hidden', state.mode !== 'online');
+  el.btnStartGame.classList.toggle('hidden', state.mode === 'online');
 
   el.inputP2.classList.toggle('hidden', state.mode !== 'local');
   el.inputP3.classList.toggle('hidden', state.mode !== 'local' || state.localCount < 3);
+
+  if (state.mode === 'online') {
+    el.onlineStatusBadge.textContent = isSupabaseConfigured
+      ? '🟢 Supabase Realtime connecté'
+      : '⚠️ Ajoutez VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY sur Vercel';
+  }
 }
 
 el.modeSolo.addEventListener('click', () => {
@@ -322,6 +411,149 @@ el.modeSolo.addEventListener('click', () => {
 el.modeLocal.addEventListener('click', () => {
   state.mode = 'local';
   updateSetupUI();
+});
+
+el.modeOnline.addEventListener('click', () => {
+  state.mode = 'online';
+  updateSetupUI();
+});
+
+// --- Modale Ajouter une énigme ---
+el.btnAddPuzzle.addEventListener('click', () => {
+  el.puzzleStorageHint.textContent = isSupabaseConfigured
+    ? 'Enregistrée sur Supabase + cet appareil'
+    : 'Enregistrée sur cet appareil (hors-ligne)';
+  el.modalAddPuzzle.classList.remove('hidden');
+  el.newPuzzleCat.focus();
+});
+
+el.btnCancelPuzzle.addEventListener('click', () => el.modalAddPuzzle.classList.add('hidden'));
+
+el.addPuzzleForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const category = el.newPuzzleCat.value.trim().toUpperCase();
+  const text = normalizeFrench(el.newPuzzleText.value);
+  const isFinal = el.newPuzzleFinal.checked;
+  if (!category || text.length < 3) return;
+
+  const entry = { category, text, is_final: isFinal };
+  registerExtraPuzzles([entry]);
+
+  try {
+    const saved = JSON.parse(localStorage.getItem(CUSTOM_PUZZLES_KEY) || '[]');
+    saved.unshift(entry);
+    localStorage.setItem(CUSTOM_PUZZLES_KEY, JSON.stringify(saved.slice(0, 100)));
+  } catch {
+    // ignore
+  }
+
+  if (isSupabaseConfigured) {
+    await addRemotePuzzle(category, text, isFinal);
+  }
+
+  el.newPuzzleCat.value = '';
+  el.newPuzzleText.value = '';
+  el.newPuzzleFinal.checked = false;
+  el.modalAddPuzzle.classList.add('hidden');
+  sound.special();
+});
+
+// --- Salles Multijoueur en ligne (Supabase Realtime) ---
+function renderOnlineLobby(room) {
+  el.onlineJoinRow.classList.add('hidden');
+  el.onlineLobby.classList.remove('hidden');
+  el.lobbyCodeDisplay.textContent = room.code;
+  const players = Array.isArray(room.players) ? room.players : [];
+  state.lobbyPlayers = players;
+  el.lobbyPlayersList.innerHTML = players
+    .map((p) => `<li>${p.name} ${p.isHost ? '👑 (Hôte)' : ''}</li>`)
+    .join('');
+
+  const canStart = state.isOnlineHost && players.length >= 2;
+  el.btnStartOnline.classList.toggle('hidden', !canStart);
+  el.lobbyWaitMsg.textContent = state.isOnlineHost
+    ? players.length < 2
+      ? 'Partagez ce code à 1 ou 2 joueurs pour démarrer...'
+      : 'Tout le monde est prêt !'
+    : "En attente que l'hôte lance l'émission...";
+}
+
+function handleRemoteRoomUpdate(room) {
+  if (room.status === 'lobby') {
+    renderOnlineLobby(room);
+    return;
+  }
+  const gs = room.game_state;
+  if (!gs || !gs.currentPuzzle || gs.updatedBy === state.myPlayerId) return;
+
+  state.phase = gs.phase;
+  state.roundNumber = gs.roundNumber;
+  state.activePlayer = gs.activePlayer;
+  state.players = gs.players;
+  state.currentPuzzle = gs.currentPuzzle;
+  state.revealed = new Set(gs.revealed || []);
+  state.usedLetters = new Set(gs.usedLetters || []);
+
+  el.screenHome.classList.add('hidden');
+  el.screenGame.classList.remove('hidden');
+  el.phaseBadge.textContent = `EN LIGNE (${room.code}) • MANCHE ${state.roundNumber || 1}/3`;
+  wheel.setSegments(getWheelSegments(state.roundNumber || 1), false);
+  renderScoreboard();
+  refreshBoard();
+  showPlayView('wheel');
+  updateActionButtons();
+  if (gs.hostMsg) el.hostBanner.textContent = gs.hostMsg;
+}
+
+el.btnCreateRoom.addEventListener('click', async () => {
+  const name = el.inputP1.value.trim() || 'Hôte';
+  const { room, error } = await createOnlineRoom(state.myPlayerId, name);
+  if (error) {
+    el.onlineStatusBadge.textContent = `❌ ${error}`;
+    return;
+  }
+  state.onlineRoomCode = room.code;
+  state.isOnlineHost = true;
+  renderOnlineLobby(room);
+  state.onlineChannel = subscribeToRoom(room.code, handleRemoteRoomUpdate);
+});
+
+el.btnJoinRoom.addEventListener('click', async () => {
+  const code = el.inputRoomCode.value.trim().toUpperCase();
+  const name = el.inputP1.value.trim() || 'Candidat';
+  if (code.length < 4) {
+    el.onlineStatusBadge.textContent = 'Entrez un code à 4 caractères.';
+    return;
+  }
+  const { room, error } = await joinOnlineRoom(code, state.myPlayerId, name);
+  if (error) {
+    el.onlineStatusBadge.textContent = `❌ ${error}`;
+    return;
+  }
+  state.onlineRoomCode = room.code;
+  state.isOnlineHost = false;
+  renderOnlineLobby(room);
+  state.onlineChannel = subscribeToRoom(room.code, handleRemoteRoomUpdate);
+});
+
+el.btnStartOnline.addEventListener('click', () => {
+  if (!state.isOnlineHost || !state.onlineRoomCode) return;
+  sound.init();
+  state.usedPuzzles.clear();
+  const lobbyList = state.lobbyPlayers || [];
+  state.players = lobbyList.map((p) => ({
+    id: p.id,
+    name: p.name,
+    isAI: false,
+    roundBank: 0,
+    totalBank: 0,
+    jokers: 0,
+    hasGift: false,
+  }));
+  el.screenHome.classList.add('hidden');
+  el.screenGame.classList.remove('hidden');
+  startClassicRound(1, 0);
+  syncOnlineState("L'émission en ligne commence !");
 });
 
 el.localCountGroup.querySelectorAll('.seg-btn').forEach((btn) => {
@@ -504,15 +736,17 @@ function beginPlayerTurn() {
   showPlayView('wheel');
   updateActionButtons();
   setHostMessage(`C'est au tour de ${player.name} !`);
+  syncOnlineState();
 
   if (player.isAI) {
     state.aiTimeout = setTimeout(() => runAITurn(), 950);
   }
 }
 
-function nextPlayerTurn(reasonMsg) {
-  if (reasonMsg) setHostMessage(reasonMsg);
+function nextPlayerTurn(reasonMsg, mood = 'speaking') {
+  if (reasonMsg) setHostMessage(reasonMsg, mood);
   state.activePlayer = (state.activePlayer + 1) % state.players.length;
+  syncOnlineState();
   state.aiTimeout = setTimeout(() => beginPlayerTurn(), 1100);
 }
 
@@ -664,7 +898,7 @@ function applyBankrupt(player) {
   player.roundBank = 0;
   player.hasGift = false;
   renderScoreboard();
-  nextPlayerTurn(`BANQUEROUTE ! ${player.name} perd sa cagnotte de manche.`);
+  nextPlayerTurn(`BANQUEROUTE ! ${player.name} perd sa cagnotte de manche.`, 'shock');
 }
 
 function resolveMysteryFlip(player) {

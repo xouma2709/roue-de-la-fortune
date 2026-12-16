@@ -129,3 +129,15 @@ export function pickFinalPuzzle(usedSet = new Set()) {
   usedSet.add(picked.text);
   return picked;
 }
+
+export function registerExtraPuzzles(list = []) {
+  list.forEach((item) => {
+    const cleanText = normalizeFrench(item.text || '');
+    const cleanCat = (item.category || 'PERSO').toUpperCase().trim();
+    if (!cleanText || cleanText.length < 3) return;
+    const target = item.is_final ? FINAL_PUZZLES : PUZZLES;
+    if (!target.some((p) => p.text === cleanText)) {
+      target.unshift({ category: cleanCat, text: cleanText });
+    }
+  });
+}
