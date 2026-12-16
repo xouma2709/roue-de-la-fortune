@@ -16,6 +16,10 @@ import { WheelRenderer } from './wheelCanvas.js';
 import { renderBoard } from './board.js';
 import {
   isFirebaseConfigured,
+  onUserAuthChange,
+  signInWithGoogle,
+  signInAsGuest,
+  logoutUser,
   fetchRemotePuzzles,
   addRemotePuzzle,
   createOnlineRoom,
@@ -54,6 +58,13 @@ const el = {
   btnMute: document.getElementById('btn-mute'),
   screenHome: document.getElementById('screen-home'),
   screenGame: document.getElementById('screen-game'),
+  authLoggedOut: document.getElementById('auth-logged-out'),
+  authLoggedIn: document.getElementById('auth-logged-in'),
+  btnGoogleLogin: document.getElementById('btn-google-login'),
+  btnGuestMode: document.getElementById('btn-guest-mode'),
+  authAvatar: document.getElementById('auth-avatar'),
+  authUserLabel: document.getElementById('auth-user-label'),
+  btnLogout: document.getElementById('btn-logout'),
   modeSolo: document.getElementById('mode-solo'),
   modeLocal: document.getElementById('mode-local'),
   modeOnline: document.getElementById('mode-online'),
@@ -258,6 +269,61 @@ loadLocalCustomPuzzles();
 if (isFirebaseConfigured) {
   fetchRemotePuzzles().then((list) => registerExtraPuzzles(list));
 }
+
+// --- Authentification Google + Mode Invité ---
+function renderAuthState(user, isGuest = false) {
+  if (user && !user.isAnonymous) {
+    state.myPlayerId = user.uid;
+    const firstName = (user.displayName || 'Joueur').split(' ')[0].slice(0, 14);
+    el.inputP1.value = firstName;
+    el.authUserLabel.textContent = user.displayName || user.email || 'Connecté (Google)';
+    if (user.photoURL) {
+      el.authAvatar.src = user.photoURL;
+      el.authAvatar.classList.remove('hidden');
+    } else {
+      el.authAvatar.classList.add('hidden');
+    }
+    el.authLoggedOut.classList.add('hidden');
+    el.authLoggedIn.classList.remove('hidden');
+  } else if (isGuest || (user && user.isAnonymous)) {
+    if (user?.uid) state.myPlayerId = user.uid;
+    el.authUserLabel.textContent = 'Mode Invité';
+    el.authAvatar.classList.add('hidden');
+    el.authLoggedOut.classList.add('hidden');
+    el.authLoggedIn.classList.remove('hidden');
+  } else {
+    el.authLoggedOut.classList.remove('hidden');
+    el.authLoggedIn.classList.add('hidden');
+  }
+}
+
+onUserAuthChange((user) => {
+  if (user) renderAuthState(user, user.isAnonymous);
+});
+
+el.btnGoogleLogin.addEventListener('click', async () => {
+  if (!isFirebaseConfigured) {
+    el.authUserLabel.textContent = 'Mode Invité (Firebase non configuré)';
+    renderAuthState(null, true);
+    return;
+  }
+  const { user, error } = await signInWithGoogle();
+  if (error) {
+    alert(`Connexion Google impossible : ${error}`);
+    return;
+  }
+  if (user) renderAuthState(user, false);
+});
+
+el.btnGuestMode.addEventListener('click', async () => {
+  const res = await signInAsGuest();
+  renderAuthState(res.user || null, true);
+});
+
+el.btnLogout.addEventListener('click', async () => {
+  await logoutUser();
+  renderAuthState(null, false);
+});
 
 // --- Helpers UI & Mascotte Arthur ---
 const fmtMoney = (n) => `${n.toLocaleString('fr-FR')} €`;

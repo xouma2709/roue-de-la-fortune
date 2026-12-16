@@ -1,9 +1,19 @@
 import { initializeApp } from 'firebase/app';
 import { getDatabase, ref, get, set, update, push, onValue, off } from 'firebase/database';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signInAnonymously,
+  signOut,
+  onAuthStateChanged,
+} from 'firebase/auth';
 
+const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID;
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || (projectId ? `${projectId}.firebaseapp.com` : undefined),
+  projectId,
   databaseURL: import.meta.env.VITE_FIREBASE_DATABASE_URL,
 };
 
@@ -13,6 +23,47 @@ export const isFirebaseConfigured = Boolean(
 
 const app = isFirebaseConfigured ? initializeApp(firebaseConfig) : null;
 const db = app ? getDatabase(app) : null;
+const auth = app ? getAuth(app) : null;
+
+// --- Authentification (Google + Mode Invité) ---
+export function onUserAuthChange(callback) {
+  if (!auth) {
+    callback(null);
+    return () => {};
+  }
+  return onAuthStateChanged(auth, callback);
+}
+
+export async function signInWithGoogle() {
+  if (!auth) return { error: 'Firebase non configuré.' };
+  try {
+    const provider = new GoogleAuthProvider();
+    const res = await signInWithPopup(auth, provider);
+    return { user: res.user };
+  } catch (err) {
+    return { error: err.message };
+  }
+}
+
+export async function signInAsGuest() {
+  if (!auth) return { guest: true };
+  try {
+    const res = await signInAnonymously(auth);
+    return { user: res.user, guest: true };
+  } catch {
+    // Si l'auth anonyme n'est pas activée dans Firebase, on reste en mode invité local sans bloquer
+    return { guest: true };
+  }
+}
+
+export async function logoutUser() {
+  if (!auth) return;
+  try {
+    await signOut(auth);
+  } catch {
+    // ignore
+  }
+}
 
 // --- Énigmes en ligne (Firebase Realtime Database) ---
 export async function fetchRemotePuzzles() {

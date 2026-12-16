@@ -48,6 +48,21 @@
       </section>
 
       <section class="setup-card">
+        <!-- Connexion Google / Mode Invité -->
+        <div id="auth-bar" class="auth-bar">
+          <div id="auth-logged-out" class="auth-actions">
+            <button id="btn-google-login" class="btn-google" type="button">
+              <span class="google-g" aria-hidden="true">G</span> Se connecter avec Google
+            </button>
+            <button id="btn-guest-mode" class="btn-ghost" type="button">Mode Invité</button>
+          </div>
+          <div id="auth-logged-in" class="auth-user hidden">
+            <img id="auth-avatar" class="auth-avatar hidden" alt="" />
+            <span id="auth-user-label" class="auth-user-label">Invité</span>
+            <button id="btn-logout" class="btn-ghost btn-xs" type="button">Quitter</button>
+          </div>
+        </div>
+
         <div class="field-group">
           <label class="field-label">Mode de jeu</label>
           <div class="segmented segmented-3" role="radiogroup" aria-label="Mode de jeu">
