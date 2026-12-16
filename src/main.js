@@ -37,18 +37,56 @@ if ('serviceWorker' in navigator) {
 
 let deferredInstallPrompt = null;
 const btnInstall = document.getElementById('btn-install');
+const btnInstallHome = document.getElementById('btn-install-home');
+const modalInstall = document.getElementById('modal-install');
+const modalInstallDesc = document.getElementById('modal-install-desc');
+const btnCloseInstall = document.getElementById('btn-close-install');
+
+const isStandalone =
+  window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
+if (isStandalone) {
+  btnInstall?.classList.add('hidden');
+  btnInstallHome?.classList.add('hidden');
+} else {
+  btnInstall?.classList.remove('hidden');
+}
+
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   deferredInstallPrompt = e;
-  btnInstall.classList.remove('hidden');
+  btnInstall?.classList.remove('hidden');
+  btnInstallHome?.classList.remove('hidden');
 });
-btnInstall.addEventListener('click', async () => {
-  if (!deferredInstallPrompt) return;
-  deferredInstallPrompt.prompt();
-  await deferredInstallPrompt.userChoice;
+
+window.addEventListener('appinstalled', () => {
   deferredInstallPrompt = null;
-  btnInstall.classList.add('hidden');
+  btnInstall?.classList.add('hidden');
+  btnInstallHome?.classList.add('hidden');
 });
+
+async function handleInstallClick() {
+  if (deferredInstallPrompt) {
+    deferredInstallPrompt.prompt();
+    const choice = await deferredInstallPrompt.userChoice;
+    if (choice?.outcome === 'accepted') {
+      deferredInstallPrompt = null;
+      btnInstall?.classList.add('hidden');
+      btnInstallHome?.classList.add('hidden');
+    }
+    return;
+  }
+
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+  modalInstallDesc.innerHTML = isIOS
+    ? "Sur <strong>iPhone / iPad (Safari)</strong> : appuyez sur le bouton <strong>Partager ⬆️</strong> en bas de l'écran, puis choisissez <strong>« Sur l'écran d'accueil ➕ »</strong>."
+    : "Sur <strong>Android (Chrome)</strong> : appuyez sur le menu <strong>⋮</strong> en haut à droite, puis choisissez <strong>« Installer l'application »</strong> ou <strong>« Ajouter à l'écran d'accueil »</strong>.";
+  modalInstall.classList.remove('hidden');
+}
+
+btnInstall?.addEventListener('click', handleInstallClick);
+btnInstallHome?.addEventListener('click', handleInstallClick);
+btnCloseInstall?.addEventListener('click', () => modalInstall.classList.add('hidden'));
 
 // --- Sélecteurs DOM ---
 const el = {
