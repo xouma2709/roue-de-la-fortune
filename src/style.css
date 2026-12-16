@@ -1234,3 +1234,88 @@ html, body {
 .key-btn {
   font-size: 0.9rem;
 }
+
+/* Système d'Amis & Invitations */
+.icon-btn-badge {
+  position: relative;
+}
+
+.notif-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--coral);
+  border: 1.5px solid var(--bg-deep);
+}
+
+.friends-content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.friend-code-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid var(--surface-border);
+  font-size: 0.82rem;
+}
+
+.friend-code-box strong {
+  font-family: 'Montserrat', sans-serif;
+  letter-spacing: 0.1em;
+  color: var(--gold-light);
+}
+
+.friend-add-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+
+.friends-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.friends-subtitle {
+  margin: 0;
+  font-size: 0.76rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.friends-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.friend-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 0.85rem;
+}
+
+.friend-item-actions {
+  display: flex;
+  gap: 6px;
+}

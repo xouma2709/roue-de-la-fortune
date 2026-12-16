@@ -25,7 +25,9 @@
         <span id="phase-badge" class="phase-label">PLATEAU TV</span>
       </div>
       <div class="top-actions">
-        <button id="btn-add-puzzle" class="icon-btn" title="Ajouter une énigme" aria-label="Ajouter une énigme">＋</button>
+        <button id="btn-friends" class="icon-btn icon-btn-badge" title="Amis et Parties privées" aria-label="Amis">
+          👥<span id="friends-badge" class="notif-dot hidden"></span>
+        </button>
         <button id="btn-install" class="icon-btn hidden" title="Installer l'application" aria-label="Installer l'application">📲</button>
         <button id="btn-rules" class="icon-btn" title="Règles du jeu" aria-label="Règles du jeu">?</button>
         <button id="btn-mute" class="icon-btn" title="Son" aria-label="Activer ou couper le son">🔊</button>
@@ -84,11 +86,11 @@
           <input id="input-p3" class="text-input hidden" type="text" maxlength="14" value="Joueur 3" placeholder="Nom Joueur 3" />
         </div>
 
-        <!-- Panneau Multijoueur en ligne (Firebase Realtime) -->
+        <!-- Panneau Partie Privée en ligne (Firebase Realtime) -->
         <div id="online-panel" class="online-panel hidden">
-          <div id="online-status-badge" class="online-badge">Connexion temps réel Firebase</div>
+          <div id="online-status-badge" class="online-badge">Partie privée entre amis</div>
           <div id="online-join-row" class="online-join-row">
-            <button id="btn-create-room" class="btn-primary">Créer une salle</button>
+            <button id="btn-create-room" class="btn-primary">🔒 Créer une partie privée</button>
             <div class="join-input-wrap">
               <input id="input-room-code" class="text-input code-input" type="text" maxlength="4" placeholder="CODE" />
               <button id="btn-join-room" class="btn-secondary">Rejoindre</button>
@@ -96,11 +98,12 @@
           </div>
           <div id="online-lobby" class="online-lobby hidden">
             <div class="lobby-code-box">
-              <span>CODE DE LA SALLE :</span>
+              <span>CODE PRIVÉ :</span>
               <strong id="lobby-code-display">----</strong>
+              <button id="btn-invite-friends" class="btn-secondary btn-xs" type="button">👥 Inviter</button>
             </div>
             <ul id="lobby-players-list" class="lobby-players-list"></ul>
-            <button id="btn-start-online" class="btn-primary btn-lg hidden">DÉMARRER L'ÉMISSION EN LIGNE</button>
+            <button id="btn-start-online" class="btn-primary btn-lg hidden">DÉMARRER LA PARTIE PRIVÉE</button>
             <p id="lobby-wait-msg" class="lobby-wait-msg">En attente de l'hôte...</p>
           </div>
         </div>
@@ -229,23 +232,42 @@
       </div>
     </div>
 
-    <!-- MODALE : AJOUTER UNE ÉNIGME -->
-    <div id="modal-add-puzzle" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-      <div class="modal-card">
-        <h2 class="modal-title">Ajouter une énigme</h2>
-        <p class="modal-sub" id="puzzle-storage-hint">Enregistrée sur Supabase + cet appareil</p>
-        <form id="add-puzzle-form" class="solve-form">
-          <input id="new-puzzle-cat" class="text-input" type="text" maxlength="18" placeholder="Catégorie (ex: FAMILLE, CINEMA)" required />
-          <input id="new-puzzle-text" class="text-input" type="text" maxlength="44" placeholder="Énigme (ex: BON ANNIVERSAIRE ARTHUR)" required />
-          <label class="checkbox-row">
-            <input id="new-puzzle-final" type="checkbox" />
-            <span>Énigme pour la Grande Finale</span>
-          </label>
-          <div class="modal-actions">
-            <button type="button" id="btn-cancel-puzzle" class="btn-ghost">Annuler</button>
-            <button type="submit" class="btn-primary">Enregistrer</button>
+    <!-- MODALE : AMIS & INVITATIONS PRIVÉES -->
+    <div id="modal-friends" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal-card modal-scroll">
+        <h2 class="modal-title">Amis & Parties privées</h2>
+        <p id="friends-auth-hint" class="modal-sub">Connectez-vous avec Google pour gérer vos amis.</p>
+
+        <div id="friends-content" class="friends-content hidden">
+          <div class="friend-code-box">
+            <span>Mon Code Ami :</span>
+            <strong id="my-friend-code">---</strong>
+            <button id="btn-copy-code" class="btn-ghost btn-xs" type="button">Copier</button>
           </div>
-        </form>
+
+          <form id="add-friend-form" class="friend-add-row">
+            <input id="input-friend-code" class="text-input code-input" type="text" maxlength="8" placeholder="EX: ART-4821" required />
+            <button type="submit" class="btn-primary btn-xs">Ajouter</button>
+          </form>
+          <p id="friend-feedback" class="modal-sub hidden"></p>
+
+          <div id="invites-section" class="friends-section hidden">
+            <h3 class="friends-subtitle">Invitations reçues</h3>
+            <ul id="invites-list" class="friends-list"></ul>
+          </div>
+
+          <div id="requests-section" class="friends-section hidden">
+            <h3 class="friends-subtitle">Demandes d'amis</h3>
+            <ul id="requests-list" class="friends-list"></ul>
+          </div>
+
+          <div class="friends-section">
+            <h3 class="friends-subtitle">Mes amis</h3>
+            <ul id="friends-list" class="friends-list"></ul>
+          </div>
+        </div>
+
+        <button id="btn-close-friends" class="btn-ghost" type="button">Fermer</button>
       </div>
     </div>
 

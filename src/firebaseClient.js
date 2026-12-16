@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { getDatabase, ref, get, set, update, push, onValue, off } from 'firebase/database';
+import { getDatabase, ref, get, set, update, remove, onValue, off } from 'firebase/database';
 import {
   getAuth,
   GoogleAuthProvider,
@@ -27,9 +27,7 @@ const firebaseConfig = {
   databaseURL,
 };
 
-export const isFirebaseConfigured = Boolean(
-  firebaseConfig.apiKey && firebaseConfig.databaseURL
-);
+export const isFirebaseConfigured = Boolean(firebaseConfig.apiKey && firebaseConfig.databaseURL);
 
 const app = isFirebaseConfigured ? initializeApp(firebaseConfig) : null;
 const db = app ? getDatabase(app) : null;
@@ -61,7 +59,6 @@ export async function signInAsGuest() {
     const res = await signInAnonymously(auth);
     return { user: res.user, guest: true };
   } catch {
-    // Si l'auth anonyme n'est pas activée dans Firebase, on reste en mode invité local sans bloquer
     return { guest: true };
   }
 }
@@ -75,36 +72,123 @@ export async function logoutUser() {
   }
 }
 
-// --- Énigmes en ligne (Firebase Realtime Database) ---
+// --- Énigmes en lecture seule depuis Firebase (/puzzles) ---
 export async function fetchRemotePuzzles() {
-  if (!db) return [];
+  if (!db) return null;
   try {
     const snap = await get(ref(db, 'puzzles'));
-    if (!snap.exists()) return [];
-    const val = snap.val();
-    return Object.values(val || {});
+    return snap.exists() ? snap.val() : null;
   } catch (err) {
     console.warn('Firebase fetchRemotePuzzles:', err.message);
-    return [];
+    return null;
   }
 }
 
-export async function addRemotePuzzle(category, text, isFinal = false) {
-  if (!db) return { ok: false, offline: true };
+// --- Profil utilisateur & Code Ami unique ---
+function makeFriendCode(name = 'JOU') {
+  const prefix = (name || 'JOU').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3).padEnd(3, 'X');
+  const num = Math.floor(1000 + Math.random() * 9000);
+  return `${prefix}-${num}`;
+}
+
+export async function syncUserProfile(uid, name, photoURL = '') {
+  if (!db || !uid) return null;
+  const userRef = ref(db, `users/${uid}`);
   try {
-    await push(ref(db, 'puzzles'), {
-      category: category.toUpperCase().trim(),
-      text: text.toUpperCase().trim(),
-      is_final: Boolean(isFinal),
+    const snap = await get(userRef);
+    let friendCode = snap.exists() ? snap.val().friendCode : null;
+    if (!friendCode) {
+      friendCode = makeFriendCode(name);
+      await set(ref(db, `friend_codes/${friendCode}`), uid);
+    }
+    const profile = { uid, name, photoURL: photoURL || '', friendCode, updatedAt: Date.now() };
+    await update(userRef, profile);
+    return profile;
+  } catch (err) {
+    console.warn('syncUserProfile:', err.message);
+    return null;
+  }
+}
+
+// --- Système d'Amis ---
+export async function sendFriendRequest(myUid, myName, targetCode) {
+  if (!db) return { error: 'Firebase non configuré.' };
+  const clean = targetCode.toUpperCase().trim();
+  try {
+    const codeSnap = await get(ref(db, `friend_codes/${clean}`));
+    if (!codeSnap.exists()) return { error: 'Code ami introuvable.' };
+    const targetUid = codeSnap.val();
+    if (targetUid === myUid) return { error: 'Vous ne pouvez pas vous ajouter vous-même.' };
+
+    await set(ref(db, `friend_requests/${targetUid}/${myUid}`), {
+      fromUid: myUid,
+      fromName: myName,
       createdAt: Date.now(),
     });
     return { ok: true };
   } catch (err) {
-    return { ok: false, error: err.message };
+    return { error: err.message };
   }
 }
 
-// --- Salles Multijoueur Temps Réel ---
+export async function acceptFriendRequest(myUid, myName, fromUid, fromName) {
+  if (!db) return;
+  await update(ref(db), {
+    [`friends/${myUid}/${fromUid}`]: { uid: fromUid, name: fromName, addedAt: Date.now() },
+    [`friends/${fromUid}/${myUid}`]: { uid: myUid, name: myName, addedAt: Date.now() },
+    [`friend_requests/${myUid}/${fromUid}`]: null,
+  });
+}
+
+export async function rejectFriendRequest(myUid, fromUid) {
+  if (!db) return;
+  await remove(ref(db, `friend_requests/${myUid}/${fromUid}`));
+}
+
+export async function removeFriend(myUid, friendUid) {
+  if (!db) return;
+  await update(ref(db), {
+    [`friends/${myUid}/${friendUid}`]: null,
+    [`friends/${friendUid}/${myUid}`]: null,
+  });
+}
+
+export async function sendRoomInvite(friendUid, fromName, roomCode) {
+  if (!db) return;
+  await set(ref(db, `invites/${friendUid}/${roomCode}`), {
+    roomCode,
+    fromName,
+    createdAt: Date.now(),
+  });
+}
+
+export async function clearRoomInvite(myUid, roomCode) {
+  if (!db) return;
+  await remove(ref(db, `invites/${myUid}/${roomCode}`));
+}
+
+export function subscribeFriendsData(myUid, { onFriends, onRequests, onInvites }) {
+  if (!db || !myUid) return () => {};
+  const fRef = ref(db, `friends/${myUid}`);
+  const rRef = ref(db, `friend_requests/${myUid}`);
+  const iRef = ref(db, `invites/${myUid}`);
+
+  const fHandler = (s) => onFriends(s.exists() ? Object.values(s.val()) : []);
+  const rHandler = (s) => onRequests(s.exists() ? Object.values(s.val()) : []);
+  const iHandler = (s) => onInvites(s.exists() ? Object.values(s.val()) : []);
+
+  onValue(fRef, fHandler);
+  onValue(rRef, rHandler);
+  onValue(iRef, iHandler);
+
+  return () => {
+    off(fRef, 'value', fHandler);
+    off(rRef, 'value', rHandler);
+    off(iRef, 'value', iHandler);
+  };
+}
+
+// --- Salles Multijoueur & Parties Privées ---
 export function generateRoomCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let code = '';
@@ -114,16 +198,13 @@ export function generateRoomCode() {
   return code;
 }
 
-export async function createOnlineRoom(hostId, hostName) {
-  if (!db) {
-    return {
-      error: 'Firebase non configuré (ajoutez VITE_FIREBASE_API_KEY et VITE_FIREBASE_DATABASE_URL sur Vercel).',
-    };
-  }
+export async function createOnlineRoom(hostId, hostName, isPrivate = true) {
+  if (!db) return { error: 'Firebase non configuré.' };
   const code = generateRoomCode();
   const room = {
     code,
     host_id: hostId,
+    is_private: Boolean(isPrivate),
     status: 'lobby',
     players: [{ id: hostId, name: hostName, isHost: true }],
     game_state: null,

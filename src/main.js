@@ -1,5 +1,11 @@
 import './style.css';
-import { PUZZLES, normalizeFrench, pickUniquePuzzles, pickFinalPuzzle, registerExtraPuzzles } from './puzzles.js';
+import {
+  normalizeFrench,
+  pickTossUpPuzzle,
+  pickClassicPuzzle,
+  pickFinalPuzzle,
+  mergeRemotePuzzles,
+} from './puzzles.js';
 import {
   VOWEL_COST,
   TOSSUP_REWARD,
@@ -21,7 +27,14 @@ import {
   signInAsGuest,
   logoutUser,
   fetchRemotePuzzles,
-  addRemotePuzzle,
+  syncUserProfile,
+  sendFriendRequest,
+  acceptFriendRequest,
+  rejectFriendRequest,
+  removeFriend,
+  sendRoomInvite,
+  clearRoomInvite,
+  subscribeFriendsData,
   createOnlineRoom,
   joinOnlineRoom,
   updateOnlineRoom,
@@ -91,7 +104,8 @@ btnCloseInstall?.addEventListener('click', () => modalInstall.classList.add('hid
 // --- Sélecteurs DOM ---
 const el = {
   phaseBadge: document.getElementById('phase-badge'),
-  btnAddPuzzle: document.getElementById('btn-add-puzzle'),
+  btnFriends: document.getElementById('btn-friends'),
+  friendsBadge: document.getElementById('friends-badge'),
   btnRules: document.getElementById('btn-rules'),
   btnMute: document.getElementById('btn-mute'),
   screenHome: document.getElementById('screen-home'),
@@ -115,26 +129,32 @@ const el = {
   btnJoinRoom: document.getElementById('btn-join-room'),
   onlineLobby: document.getElementById('online-lobby'),
   lobbyCodeDisplay: document.getElementById('lobby-code-display'),
+  btnInviteFriends: document.getElementById('btn-invite-friends'),
   lobbyPlayersList: document.getElementById('lobby-players-list'),
   btnStartOnline: document.getElementById('btn-start-online'),
   lobbyWaitMsg: document.getElementById('lobby-wait-msg'),
   inputP1: document.getElementById('input-p1'),
   inputP2: document.getElementById('input-p2'),
   inputP3: document.getElementById('input-p3'),
-  inputPresenterName: document.getElementById('input-presenter-name'),
-  inputPresenterPhoto: document.getElementById('input-presenter-photo'),
   heroPresenterAvatar: document.getElementById('hero-presenter-avatar'),
   heroPresenterLabel: document.getElementById('hero-presenter-label'),
   gamePresenterAvatar: document.getElementById('game-presenter-avatar'),
   btnStartGame: document.getElementById('btn-start-game'),
 
-  modalAddPuzzle: document.getElementById('modal-add-puzzle'),
-  puzzleStorageHint: document.getElementById('puzzle-storage-hint'),
-  addPuzzleForm: document.getElementById('add-puzzle-form'),
-  newPuzzleCat: document.getElementById('new-puzzle-cat'),
-  newPuzzleText: document.getElementById('new-puzzle-text'),
-  newPuzzleFinal: document.getElementById('new-puzzle-final'),
-  btnCancelPuzzle: document.getElementById('btn-cancel-puzzle'),
+  modalFriends: document.getElementById('modal-friends'),
+  friendsAuthHint: document.getElementById('friends-auth-hint'),
+  friendsContent: document.getElementById('friends-content'),
+  myFriendCode: document.getElementById('my-friend-code'),
+  btnCopyCode: document.getElementById('btn-copy-code'),
+  addFriendForm: document.getElementById('add-friend-form'),
+  inputFriendCode: document.getElementById('input-friend-code'),
+  friendFeedback: document.getElementById('friend-feedback'),
+  invitesSection: document.getElementById('invites-section'),
+  invitesList: document.getElementById('invites-list'),
+  requestsSection: document.getElementById('requests-section'),
+  requestsList: document.getElementById('requests-list'),
+  friendsList: document.getElementById('friends-list'),
+  btnCloseFriends: document.getElementById('btn-close-friends'),
 
   scoreboard: document.getElementById('scoreboard'),
   categoryName: document.getElementById('category-name'),
@@ -230,24 +250,126 @@ const wheel = new WheelRenderer(el.wheelCanvas, handleWheelResult);
 wheel.onSwipeSpin = (power) => triggerSpin(power);
 window.addEventListener('resize', () => wheel.resize());
 
-// --- Chargement des énigmes personnalisées (localStorage + Supabase) ---
-const CUSTOM_PUZZLES_KEY = 'roue_custom_puzzles';
-function loadLocalCustomPuzzles() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(CUSTOM_PUZZLES_KEY) || '[]');
-    registerExtraPuzzles(saved);
-  } catch {
-    // ignore
-  }
-}
-loadLocalCustomPuzzles();
+// --- Chargement des énigmes en lecture seule depuis Firebase ---
 if (isFirebaseConfigured) {
-  fetchRemotePuzzles().then((list) => registerExtraPuzzles(list));
+  fetchRemotePuzzles().then((remote) => mergeRemotePuzzles(remote));
 }
 
-// --- Authentification Google + Mode Invité ---
+// --- Authentification Google + Mode Invité + Amis ---
+let unsubFriends = null;
+let myFriends = [];
+let myRequests = [];
+let myInvites = [];
+let currentGoogleUser = null;
+
+function updateFriendsBadge() {
+  const count = myRequests.length + myInvites.length;
+  el.friendsBadge?.classList.toggle('hidden', count === 0);
+}
+
+function renderFriendsModal() {
+  if (!currentGoogleUser) {
+    el.friendsAuthHint.classList.remove('hidden');
+    el.friendsContent.classList.add('hidden');
+    return;
+  }
+  el.friendsAuthHint.classList.add('hidden');
+  el.friendsContent.classList.remove('hidden');
+
+  // Invitations privées reçues
+  el.invitesSection.classList.toggle('hidden', myInvites.length === 0);
+  el.invitesList.innerHTML = myInvites
+    .map(
+      (inv) => `
+      <li class="friend-item">
+        <span><strong>${inv.fromName}</strong> vous invite (${inv.roomCode})</span>
+        <button class="btn-primary btn-xs" data-join-invite="${inv.roomCode}">Rejoindre</button>
+      </li>`
+    )
+    .join('');
+
+  el.invitesList.querySelectorAll('[data-join-invite]').forEach((btn) => {
+    btn.onclick = async () => {
+      const code = btn.dataset.joinInvite;
+      await clearRoomInvite(state.myPlayerId, code);
+      el.modalFriends.classList.add('hidden');
+      state.mode = 'online';
+      updateSetupUI();
+      el.inputRoomCode.value = code;
+      el.btnJoinRoom.click();
+    };
+  });
+
+  // Demandes d'amis reçues
+  el.requestsSection.classList.toggle('hidden', myRequests.length === 0);
+  el.requestsList.innerHTML = myRequests
+    .map(
+      (req) => `
+      <li class="friend-item">
+        <span>${req.fromName}</span>
+        <div class="friend-item-actions">
+          <button class="btn-accent btn-xs" data-accept-uid="${req.fromUid}" data-accept-name="${req.fromName}">✓</button>
+          <button class="btn-ghost btn-xs" data-reject-uid="${req.fromUid}">✕</button>
+        </div>
+      </li>`
+    )
+    .join('');
+
+  el.requestsList.querySelectorAll('[data-accept-uid]').forEach((btn) => {
+    btn.onclick = () =>
+      acceptFriendRequest(
+        state.myPlayerId,
+        el.inputP1.value.trim() || currentGoogleUser.displayName || 'Joueur',
+        btn.dataset.acceptUid,
+        btn.dataset.acceptName
+      );
+  });
+  el.requestsList.querySelectorAll('[data-reject-uid]').forEach((btn) => {
+    btn.onclick = () => rejectFriendRequest(state.myPlayerId, btn.dataset.rejectUid);
+  });
+
+  // Liste des amis
+  if (!myFriends.length) {
+    el.friendsList.innerHTML = '<li class="friend-item"><span>Aucun ami pour le moment. Partagez votre Code Ami !</span></li>';
+  } else {
+    el.friendsList.innerHTML = myFriends
+      .map(
+        (f) => `
+        <li class="friend-item">
+          <span>${f.name}</span>
+          <div class="friend-item-actions">
+            ${state.onlineRoomCode ? `<button class="btn-secondary btn-xs" data-invite-uid="${f.uid}">Inviter</button>` : ''}
+            <button class="btn-ghost btn-xs" data-remove-uid="${f.uid}" title="Supprimer">✕</button>
+          </div>
+        </li>`
+      )
+      .join('');
+
+    el.friendsList.querySelectorAll('[data-invite-uid]').forEach((btn) => {
+      btn.onclick = async () => {
+        await sendRoomInvite(
+          btn.dataset.inviteUid,
+          el.inputP1.value.trim() || 'Ami',
+          state.onlineRoomCode
+        );
+        btn.textContent = 'Envoyé ✓';
+        btn.disabled = true;
+      };
+    });
+    el.friendsList.querySelectorAll('[data-remove-uid]').forEach((btn) => {
+      btn.onclick = () => removeFriend(state.myPlayerId, btn.dataset.removeUid);
+    });
+  }
+}
+
 function renderAuthState(user, isGuest = false) {
+  if (unsubFriends) {
+    unsubFriends();
+    unsubFriends = null;
+  }
+
   if (user && !user.isAnonymous) {
+    currentGoogleUser = user;
     state.myPlayerId = user.uid;
     const firstName = (user.displayName || 'Joueur').split(' ')[0].slice(0, 14);
     el.inputP1.value = firstName;
@@ -260,16 +382,39 @@ function renderAuthState(user, isGuest = false) {
     }
     el.authLoggedOut.classList.add('hidden');
     el.authLoggedIn.classList.remove('hidden');
+
+    syncUserProfile(user.uid, firstName, user.photoURL || '').then((profile) => {
+      if (profile?.friendCode) el.myFriendCode.textContent = profile.friendCode;
+    });
+    unsubFriends = subscribeFriendsData(user.uid, {
+      onFriends: (list) => {
+        myFriends = list;
+        renderFriendsModal();
+      },
+      onRequests: (list) => {
+        myRequests = list;
+        updateFriendsBadge();
+        renderFriendsModal();
+      },
+      onInvites: (list) => {
+        myInvites = list;
+        updateFriendsBadge();
+        renderFriendsModal();
+      },
+    });
   } else if (isGuest || (user && user.isAnonymous)) {
+    currentGoogleUser = null;
     if (user?.uid) state.myPlayerId = user.uid;
     el.authUserLabel.textContent = 'Mode Invité';
     el.authAvatar.classList.add('hidden');
     el.authLoggedOut.classList.add('hidden');
     el.authLoggedIn.classList.remove('hidden');
   } else {
+    currentGoogleUser = null;
     el.authLoggedOut.classList.remove('hidden');
     el.authLoggedIn.classList.add('hidden');
   }
+  renderFriendsModal();
 }
 
 onUserAuthChange((user) => {
@@ -459,44 +604,42 @@ el.modeOnline.addEventListener('click', () => {
   updateSetupUI();
 });
 
-// --- Modale Ajouter une énigme ---
-el.btnAddPuzzle.addEventListener('click', () => {
-  el.puzzleStorageHint.textContent = isFirebaseConfigured
-    ? 'Enregistrée sur Firebase + cet appareil'
-    : 'Enregistrée sur cet appareil (hors-ligne)';
-  el.modalAddPuzzle.classList.remove('hidden');
-  el.newPuzzleCat.focus();
+// --- Modale Amis & Parties privées ---
+el.btnFriends.addEventListener('click', () => {
+  renderFriendsModal();
+  el.friendFeedback.classList.add('hidden');
+  el.modalFriends.classList.remove('hidden');
 });
 
-el.btnCancelPuzzle.addEventListener('click', () => el.modalAddPuzzle.classList.add('hidden'));
+el.btnCloseFriends.addEventListener('click', () => el.modalFriends.classList.add('hidden'));
 
-el.addPuzzleForm.addEventListener('submit', async (e) => {
+el.btnInviteFriends.addEventListener('click', () => {
+  renderFriendsModal();
+  el.modalFriends.classList.remove('hidden');
+});
+
+el.btnCopyCode.addEventListener('click', () => {
+  const code = el.myFriendCode.textContent;
+  if (code && navigator.clipboard) {
+    navigator.clipboard.writeText(code).catch(() => {});
+    el.btnCopyCode.textContent = 'Copié ✓';
+    setTimeout(() => (el.btnCopyCode.textContent = 'Copier'), 1500);
+  }
+});
+
+el.addFriendForm.addEventListener('submit', async (e) => {
   e.preventDefault();
-  const category = el.newPuzzleCat.value.trim().toUpperCase();
-  const text = normalizeFrench(el.newPuzzleText.value);
-  const isFinal = el.newPuzzleFinal.checked;
-  if (!category || text.length < 3) return;
-
-  const entry = { category, text, is_final: isFinal };
-  registerExtraPuzzles([entry]);
-
-  try {
-    const saved = JSON.parse(localStorage.getItem(CUSTOM_PUZZLES_KEY) || '[]');
-    saved.unshift(entry);
-    localStorage.setItem(CUSTOM_PUZZLES_KEY, JSON.stringify(saved.slice(0, 100)));
-  } catch {
-    // ignore
+  const targetCode = el.inputFriendCode.value.trim().toUpperCase();
+  if (!targetCode || !currentGoogleUser) return;
+  const myName = el.inputP1.value.trim() || currentGoogleUser.displayName || 'Joueur';
+  const res = await sendFriendRequest(state.myPlayerId, myName, targetCode);
+  el.friendFeedback.classList.remove('hidden');
+  if (res.error) {
+    el.friendFeedback.textContent = `❌ ${res.error}`;
+  } else {
+    el.friendFeedback.textContent = `✅ Demande d'ami envoyée à ${targetCode} !`;
+    el.inputFriendCode.value = '';
   }
-
-  if (isFirebaseConfigured) {
-    await addRemotePuzzle(category, text, isFinal);
-  }
-
-  el.newPuzzleCat.value = '';
-  el.newPuzzleText.value = '';
-  el.newPuzzleFinal.checked = false;
-  el.modalAddPuzzle.classList.add('hidden');
-  sound.special();
 });
 
 // --- Salles Multijoueur en ligne (Supabase Realtime) ---
@@ -661,7 +804,7 @@ function startTossUp() {
   el.phaseBadge.textContent = 'ÉNIGME RAPIDE • 1 000 €';
   el.timerPill.classList.add('hidden');
 
-  const [puzzle] = pickUniquePuzzles(1, state.usedPuzzles);
+  const puzzle = pickTossUpPuzzle(state.usedPuzzles);
   state.currentPuzzle = puzzle;
   state.revealed = new Set();
 
@@ -758,7 +901,7 @@ function startClassicRound(roundNum, starterIdx) {
     p.hasGift = false;
   });
 
-  const [puzzle] = pickUniquePuzzles(1, state.usedPuzzles);
+  const puzzle = pickClassicPuzzle(state.usedPuzzles);
   state.currentPuzzle = puzzle;
   state.revealed = new Set();
   state.usedLetters = new Set();
