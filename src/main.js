@@ -111,10 +111,16 @@ const el = {
 // --- Présentateur personnalisé (photo + prénom, sauvegardés localement) ---
 const PRESENTER_PHOTO_KEY = 'roue_presenter_photo';
 const PRESENTER_NAME_KEY = 'roue_presenter_name';
+const DEFAULT_PRESENTER_NAME = 'Arthur';
+
+function getPresenterName() {
+  const stored = localStorage.getItem(PRESENTER_NAME_KEY);
+  return stored !== null ? stored : DEFAULT_PRESENTER_NAME;
+}
 
 function applyPresenterUI() {
   const savedPhoto = localStorage.getItem(PRESENTER_PHOTO_KEY);
-  const savedName = localStorage.getItem(PRESENTER_NAME_KEY) || '';
+  const savedName = getPresenterName();
   if (el.inputPresenterName && !el.inputPresenterName.value && savedName) {
     el.inputPresenterName.value = savedName;
   }
@@ -203,7 +209,7 @@ window.addEventListener('resize', () => wheel.resize());
 const fmtMoney = (n) => `${n.toLocaleString('fr-FR')} €`;
 
 function setHostMessage(msg) {
-  const name = localStorage.getItem(PRESENTER_NAME_KEY);
+  const name = getPresenterName();
   el.hostBanner.textContent = name ? `${name} : « ${msg} »` : msg;
   el.gamePresenterAvatar.classList.remove('is-speaking');
   void el.gamePresenterAvatar.offsetWidth;
