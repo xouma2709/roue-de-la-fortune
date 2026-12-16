@@ -24,11 +24,14 @@ html, body {
   margin: 0;
   padding: 0;
   width: 100%;
-  min-height: 100dvh;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
   background: radial-gradient(circle at 50% 0%, #103260 0%, var(--bg-deep) 65%);
   color: var(--text-main);
   font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
   overscroll-behavior: none;
+  touch-action: manipulation;
 }
 
 .hidden {
@@ -38,11 +41,13 @@ html, body {
 .app-shell {
   width: 100%;
   max-width: 500px;
-  min-height: 100dvh;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  padding: env(safe-area-inset-top, 8px) 12px env(safe-area-inset-bottom, 12px);
+  padding: env(safe-area-inset-top, 6px) 10px env(safe-area-inset-bottom, 8px);
 }
 
 /* Barre supérieure */
@@ -50,7 +55,8 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 4px;
+  padding: 4px 2px 6px;
+  flex-shrink: 0;
 }
 
 .brand-mini {
@@ -69,7 +75,7 @@ html, body {
 
 .phase-label {
   font-family: 'Montserrat', sans-serif;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   color: var(--gold-light);
@@ -77,18 +83,18 @@ html, body {
 
 .top-actions {
   display: flex;
-  gap: 8px;
+  gap: 6px;
 }
 
 .icon-btn {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(255, 255, 255, 0.07);
   color: var(--text-main);
   font-weight: 700;
-  font-size: 0.95rem;
+  font-size: 0.92rem;
   cursor: pointer;
   display: grid;
   place-items: center;
@@ -100,17 +106,19 @@ html, body {
   background: rgba(255, 255, 255, 0.15);
 }
 
-/* Écrans */
+/* Écrans sans scroll */
 .screen {
   flex: 1;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
 }
 
 .screen-home {
   justify-content: center;
-  padding-bottom: 24px;
+  padding-bottom: 4px;
 }
 
 .hero-card {
@@ -1132,4 +1140,97 @@ html, body {
   border-radius: 999px;
   background: linear-gradient(90deg, #10b981 0%, #f59e0b 55%, #ef4444 100%);
   transition: width 0.04s linear;
+}
+
+/* Adaptation stricte sans scroll sur tous les écrans mobiles */
+.setup-card {
+  padding: 12px 14px;
+  gap: 9px;
+}
+
+.text-input {
+  padding: 9px 12px;
+  font-size: 0.92rem;
+}
+
+.btn-primary, .btn-secondary, .btn-accent, .btn-ghost {
+  padding: 10px 10px;
+  font-size: 0.8rem;
+}
+
+.btn-lg {
+  padding: 12px;
+  font-size: 0.9rem;
+}
+
+.hero-with-arthur {
+  grid-template-columns: 92px 1fr;
+  padding: 10px 12px 0 8px;
+}
+
+.arthur-full-img {
+  width: 92px;
+  margin-top: -12px;
+}
+
+.hero-copy {
+  padding-bottom: 10px;
+}
+
+.hero-with-arthur .hero-title {
+  font-size: 1.28rem;
+  margin-bottom: 4px;
+}
+
+.hero-with-arthur .hero-subtitle {
+  font-size: 0.78rem;
+  line-height: 1.3;
+}
+
+.screen-game {
+  gap: 6px;
+}
+
+.board-stage {
+  padding: 7px 6px 8px;
+}
+
+.category-bar {
+  margin-bottom: 5px;
+}
+
+.wheel-wrapper {
+  width: min(58vw, 31dvh, 245px);
+}
+
+.wheel-view {
+  gap: 6px;
+}
+
+.arthur-bust-img {
+  width: 54px;
+}
+
+.speech-bubble {
+  min-height: 40px;
+  padding: 6px 10px;
+  font-size: 0.82rem;
+}
+
+.play-zone {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.keyboard-view {
+  padding: 8px;
+  gap: 6px;
+}
+
+.keyboard-grid {
+  gap: 4px;
+}
+
+.key-btn {
+  font-size: 0.9rem;
 }
