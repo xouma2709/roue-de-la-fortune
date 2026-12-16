@@ -39,6 +39,10 @@ import {
   joinOnlineRoom,
   updateOnlineRoom,
   subscribeToRoom,
+  findOrCreateMatchmakingRoom,
+  loadRemoteStats,
+  saveRemoteStats,
+  fetchLeaderboard,
 } from './firebaseClient.js';
 
 // --- Enregistrement PWA Service Worker & Install prompt ---
@@ -104,6 +108,7 @@ btnCloseInstall?.addEventListener('click', () => modalInstall.classList.add('hid
 // --- Sélecteurs DOM ---
 const el = {
   phaseBadge: document.getElementById('phase-badge'),
+  btnStats: document.getElementById('btn-stats'),
   btnFriends: document.getElementById('btn-friends'),
   friendsBadge: document.getElementById('friends-badge'),
   btnRules: document.getElementById('btn-rules'),
@@ -124,6 +129,7 @@ const el = {
   onlinePanel: document.getElementById('online-panel'),
   onlineStatusBadge: document.getElementById('online-status-badge'),
   onlineJoinRow: document.getElementById('online-join-row'),
+  btnMatchmaking: document.getElementById('btn-matchmaking'),
   btnCreateRoom: document.getElementById('btn-create-room'),
   inputRoomCode: document.getElementById('input-room-code'),
   btnJoinRoom: document.getElementById('btn-join-room'),
@@ -140,6 +146,12 @@ const el = {
   heroPresenterLabel: document.getElementById('hero-presenter-label'),
   gamePresenterAvatar: document.getElementById('game-presenter-avatar'),
   btnStartGame: document.getElementById('btn-start-game'),
+
+  modalStats: document.getElementById('modal-stats'),
+  statsGrid: document.getElementById('stats-grid'),
+  leaderboardSection: document.getElementById('leaderboard-section'),
+  leaderboardList: document.getElementById('leaderboard-list'),
+  btnCloseStats: document.getElementById('btn-close-stats'),
 
   modalFriends: document.getElementById('modal-friends'),
   friendsAuthHint: document.getElementById('friends-auth-hint'),
@@ -689,6 +701,102 @@ function handleRemoteRoomUpdate(room) {
   if (gs.hostMsg) el.hostBanner.textContent = gs.hostMsg;
 }
 
+// --- Statistiques joueur (localStorage + Firebase) ---
+const STATS_KEY = 'roue_player_stats';
+const DEFAULT_STATS = {
+  gamesPlayed: 0,
+  wins: 0,
+  finalsWon: 0,
+  puzzlesSolved: 0,
+  bankrupts: 0,
+  totalEarnings: 0,
+  bestGame: 0,
+};
+
+let playerStats = (() => {
+  try {
+    return { ...DEFAULT_STATS, ...JSON.parse(localStorage.getItem(STATS_KEY) || '{}') };
+  } catch {
+    return { ...DEFAULT_STATS };
+  }
+})();
+
+function updateStats(mutator) {
+  mutator(playerStats);
+  try {
+    localStorage.setItem(STATS_KEY, JSON.stringify(playerStats));
+  } catch {
+    // ignore
+  }
+  if (currentGoogleUser?.uid) {
+    saveRemoteStats(currentGoogleUser.uid, playerStats);
+  }
+}
+
+async function openStatsModal() {
+  if (currentGoogleUser?.uid) {
+    const remote = await loadRemoteStats(currentGoogleUser.uid);
+    if (remote) {
+      playerStats = {
+        gamesPlayed: Math.max(playerStats.gamesPlayed, remote.gamesPlayed || 0),
+        wins: Math.max(playerStats.wins, remote.wins || 0),
+        finalsWon: Math.max(playerStats.finalsWon, remote.finalsWon || 0),
+        puzzlesSolved: Math.max(playerStats.puzzlesSolved, remote.puzzlesSolved || 0),
+        bankrupts: Math.max(playerStats.bankrupts, remote.bankrupts || 0),
+        totalEarnings: Math.max(playerStats.totalEarnings, remote.totalEarnings || 0),
+        bestGame: Math.max(playerStats.bestGame, remote.bestGame || 0),
+      };
+    }
+  }
+
+  const winRate = playerStats.gamesPlayed
+    ? Math.round((playerStats.wins / playerStats.gamesPlayed) * 100)
+    : 0;
+
+  el.statsGrid.innerHTML = `
+    <div class="stat-tile"><div class="stat-value">${playerStats.gamesPlayed}</div><div class="stat-label">Parties jouées</div></div>
+    <div class="stat-tile"><div class="stat-value">${playerStats.wins} (${winRate}%)</div><div class="stat-label">Victoires</div></div>
+    <div class="stat-tile"><div class="stat-value">${fmtMoney(playerStats.totalEarnings)}</div><div class="stat-label">Gains cumulés</div></div>
+    <div class="stat-tile"><div class="stat-value">${fmtMoney(playerStats.bestGame)}</div><div class="stat-label">Record en 1 partie</div></div>
+    <div class="stat-tile"><div class="stat-value">${playerStats.finalsWon}</div><div class="stat-label">Grandes Finales</div></div>
+    <div class="stat-tile"><div class="stat-value">${playerStats.puzzlesSolved} / ${playerStats.bankrupts}</div><div class="stat-label">Énigmes / Banq.</div></div>
+  `;
+
+  el.modalStats.classList.remove('hidden');
+
+  if (isFirebaseConfigured) {
+    const top = await fetchLeaderboard(5);
+    el.leaderboardSection.classList.toggle('hidden', top.length === 0);
+    el.leaderboardList.innerHTML = top
+      .map(
+        (u, idx) => `
+        <li class="friend-item">
+          <span><strong>#${idx + 1}</strong> ${u.name}</span>
+          <span>${fmtMoney(u.totalEarnings)}</span>
+        </li>`
+      )
+      .join('');
+  }
+}
+
+el.btnStats.addEventListener('click', openStatsModal);
+el.btnCloseStats.addEventListener('click', () => el.modalStats.classList.add('hidden'));
+
+el.btnMatchmaking.addEventListener('click', async () => {
+  const name = el.inputP1.value.trim() || 'Candidat';
+  el.onlineStatusBadge.textContent = '🔎 Recherche de joueurs en ligne...';
+  const { room, error } = await findOrCreateMatchmakingRoom(state.myPlayerId, name);
+  if (error) {
+    el.onlineStatusBadge.textContent = `❌ ${error}`;
+    return;
+  }
+  state.onlineRoomCode = room.code;
+  state.isOnlineHost = room.host_id === state.myPlayerId;
+  el.onlineStatusBadge.textContent = `🌐 Matchmaking public (Salle ${room.code})`;
+  renderOnlineLobby(room);
+  state.onlineChannel = subscribeToRoom(room.code, handleRemoteRoomUpdate);
+});
+
 el.btnCreateRoom.addEventListener('click', async () => {
   const name = el.inputP1.value.trim() || 'Hôte';
   const { room, error } = await createOnlineRoom(state.myPlayerId, name);
@@ -1138,6 +1246,11 @@ function handleWheelResult(segment) {
 function applyBankrupt(player) {
   player.roundBank = 0;
   player.hasGift = false;
+  if (!player.isAI) {
+    updateStats((s) => {
+      s.bankrupts += 1;
+    });
+  }
   renderScoreboard();
   nextPlayerTurn(`BANQUEROUTE ! ${player.name} perd sa cagnotte de manche.`, 'shock');
 }
@@ -1359,6 +1472,11 @@ function winClassicRound(player) {
   const giftBonus = player.hasGift ? GIFT_VALUE : 0;
   const totalGain = baseGain + giftBonus;
   player.totalBank += totalGain;
+  if (!player.isAI) {
+    updateStats((s) => {
+      s.puzzlesSolved += 1;
+    });
+  }
   renderScoreboard();
 
   const nextIsFinal = state.roundNumber >= 3;
@@ -1563,6 +1681,14 @@ function finishGrandFinal(won) {
     sound.winRound();
     finalist.totalBank += state.finalEnvelopeValue;
     renderScoreboard();
+    updateStats((s) => {
+      s.gamesPlayed += 1;
+      s.wins += 1;
+      s.finalsWon += 1;
+      s.puzzlesSolved += 1;
+      s.totalEarnings += finalist.totalBank;
+      s.bestGame = Math.max(s.bestGame, finalist.totalBank);
+    });
     openSummaryModal(
       'INCROYABLE VICTOIRE !',
       state.currentPuzzle.text,

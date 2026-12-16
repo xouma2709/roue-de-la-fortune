@@ -25,6 +25,7 @@
         <span id="phase-badge" class="phase-label">PLATEAU TV</span>
       </div>
       <div class="top-actions">
+        <button id="btn-stats" class="icon-btn" title="Mes Statistiques" aria-label="Statistiques">📊</button>
         <button id="btn-friends" class="icon-btn icon-btn-badge" title="Amis et Parties privées" aria-label="Amis">
           👥<span id="friends-badge" class="notif-dot hidden"></span>
         </button>
@@ -86,14 +87,17 @@
           <input id="input-p3" class="text-input hidden" type="text" maxlength="14" value="Joueur 3" placeholder="Nom Joueur 3" />
         </div>
 
-        <!-- Panneau Partie Privée en ligne (Firebase Realtime) -->
+        <!-- Panneau Matchmaking & Partie Privée en ligne (Firebase Realtime) -->
         <div id="online-panel" class="online-panel hidden">
-          <div id="online-status-badge" class="online-badge">Partie privée entre amis</div>
+          <div id="online-status-badge" class="online-badge">Matchmaking & Parties privées</div>
           <div id="online-join-row" class="online-join-row">
-            <button id="btn-create-room" class="btn-primary">🔒 Créer une partie privée</button>
+            <div class="online-btn-grid">
+              <button id="btn-matchmaking" class="btn-accent" type="button">🌐 Matchmaking</button>
+              <button id="btn-create-room" class="btn-primary" type="button">🔒 Partie privée</button>
+            </div>
             <div class="join-input-wrap">
               <input id="input-room-code" class="text-input code-input" type="text" maxlength="4" placeholder="CODE" />
-              <button id="btn-join-room" class="btn-secondary">Rejoindre</button>
+              <button id="btn-join-room" class="btn-secondary" type="button">Rejoindre</button>
             </div>
           </div>
           <div id="online-lobby" class="online-lobby hidden">
@@ -268,6 +272,19 @@
         </div>
 
         <button id="btn-close-friends" class="btn-ghost" type="button">Fermer</button>
+      </div>
+    </div>
+
+    <!-- MODALE : STATISTIQUES & CLASSEMENT -->
+    <div id="modal-stats" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal-card modal-scroll">
+        <h2 class="modal-title">📊 Mes Statistiques</h2>
+        <div id="stats-grid" class="stats-grid"></div>
+        <div id="leaderboard-section" class="friends-section hidden">
+          <h3 class="friends-subtitle">🏆 Top 5 Classement</h3>
+          <ul id="leaderboard-list" class="friends-list"></ul>
+        </div>
+        <button id="btn-close-stats" class="btn-primary" type="button">Fermer</button>
       </div>
     </div>
 

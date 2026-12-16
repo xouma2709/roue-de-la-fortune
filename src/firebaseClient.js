@@ -261,3 +261,70 @@ export function subscribeToRoom(code, onUpdate) {
   onValue(roomRef, handler);
   return () => off(roomRef, 'value', handler);
 }
+
+// --- Matchmaking Public en ligne ---
+export async function findOrCreateMatchmakingRoom(playerId, playerName) {
+  if (!db) return { error: 'Firebase non configuré.' };
+  try {
+    const snap = await get(ref(db, 'rooms'));
+    const now = Date.now();
+    if (snap.exists()) {
+      const rooms = Object.values(snap.val() || {});
+      const openRoom = rooms.find(
+        (r) =>
+          r &&
+          r.is_private === false &&
+          r.status === 'lobby' &&
+          Array.isArray(r.players) &&
+          r.players.length < 3 &&
+          now - (r.updatedAt || 0) < 5 * 60 * 1000
+      );
+      if (openRoom) {
+        return await joinOnlineRoom(openRoom.code, playerId, playerName);
+      }
+    }
+    return await createOnlineRoom(playerId, playerName, false);
+  } catch (err) {
+    return { error: err.message };
+  }
+}
+
+// --- Statistiques joueur & Classement ---
+export async function loadRemoteStats(uid) {
+  if (!db || !uid) return null;
+  try {
+    const snap = await get(ref(db, `users/${uid}/stats`));
+    return snap.exists() ? snap.val() : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveRemoteStats(uid, stats) {
+  if (!db || !uid) return;
+  try {
+    await set(ref(db, `users/${uid}/stats`), { ...stats, updatedAt: Date.now() });
+  } catch {
+    // ignore
+  }
+}
+
+export async function fetchLeaderboard(limit = 5) {
+  if (!db) return [];
+  try {
+    const snap = await get(ref(db, 'users'));
+    if (!snap.exists()) return [];
+    const users = Object.values(snap.val() || {});
+    return users
+      .filter((u) => u && u.name && u.stats && (u.stats.totalEarnings || 0) > 0)
+      .sort((a, b) => (b.stats.totalEarnings || 0) - (a.stats.totalEarnings || 0))
+      .slice(0, limit)
+      .map((u) => ({
+        name: u.name,
+        totalEarnings: u.stats.totalEarnings || 0,
+        wins: u.stats.wins || 0,
+      }));
+  } catch {
+    return [];
+  }
+}
