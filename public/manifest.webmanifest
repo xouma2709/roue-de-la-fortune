@@ -1,0 +1,27 @@
+{
+  "name": "La Roue de la Fortune — Édition TV",
+  "short_name": "Roue Fortune",
+  "description": "Le jeu télévisé culte sur mobile : Énigme Rapide, 3 Manches, cases spéciales (Banqueroute, Joker, Mystère, Hold-Up) et Grande Finale !",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#061529",
+  "theme_color": "#061529",
+  "lang": "fr-FR",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

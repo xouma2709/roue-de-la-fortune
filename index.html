@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>La Roue de la Fortune — Édition TV</title>
+  <meta name="description" content="Jouez à La Roue de la Fortune comme à la TV sur mobile : Énigme Rapide, 3 Manches, Banqueroute, Joker, Mystère, Hold-Up et Grande Finale !" />
+  <meta name="theme-color" content="#061529" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Roue Fortune" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800;900&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Barre supérieure TV -->
+    <header class="top-bar">
+      <div class="brand-mini">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span id="phase-badge" class="phase-label">PLATEAU TV</span>
+      </div>
+      <div class="top-actions">
+        <button id="btn-install" class="icon-btn hidden" title="Installer l'application" aria-label="Installer l'application">📲</button>
+        <button id="btn-rules" class="icon-btn" title="Règles du jeu" aria-label="Règles du jeu">?</button>
+        <button id="btn-mute" class="icon-btn" title="Son" aria-label="Activer ou couper le son">🔊</button>
+      </div>
+    </header>
+
+    <!-- ÉCRAN D'ACCUEIL -->
+    <main id="screen-home" class="screen screen-home">
+      <section class="hero-card">
+        <div class="presenter-hero">
+          <div id="hero-presenter-avatar" class="presenter-avatar-lg">🎙️</div>
+          <p class="hero-kicker" id="hero-presenter-label">ÉDITION TÉLÉVISÉE OFFICIELLE</p>
+        </div>
+        <h1 class="hero-title">LA ROUE DE LA FORTUNE</h1>
+        <p class="hero-subtitle">Énigme rapide, 3 manches avec Banqueroute, Joker, Mystère, Hold-Up et Grande Finale à 100 000 €.</p>
+      </section>
+
+      <section class="setup-card">
+        <div class="field-group">
+          <label class="field-label">Mode de jeu</label>
+          <div class="segmented" role="radiogroup" aria-label="Mode de jeu">
+            <button id="mode-solo" class="seg-btn is-active" data-mode="solo">Solo vs 2 IA</button>
+            <button id="mode-local" class="seg-btn" data-mode="local">2–3 Joueurs</button>
+          </div>
+        </div>
+
+        <div id="local-count-group" class="field-group hidden">
+          <label class="field-label">Nombre de joueurs</label>
+          <div class="segmented">
+            <button class="seg-btn is-active" data-count="2">2 Joueurs</button>
+            <button class="seg-btn" data-count="3">3 Joueurs</button>
+          </div>
+        </div>
+
+        <div id="players-inputs" class="players-inputs">
+          <input id="input-p1" class="text-input" type="text" maxlength="14" value="Vous" placeholder="Nom Joueur 1" />
+          <input id="input-p2" class="text-input hidden" type="text" maxlength="14" value="Joueur 2" placeholder="Nom Joueur 2" />
+          <input id="input-p3" class="text-input hidden" type="text" maxlength="14" value="Joueur 3" placeholder="Nom Joueur 3" />
+        </div>
+
+        <div class="presenter-setup-row">
+          <input id="input-presenter-name" class="text-input" type="text" maxlength="18" placeholder="Prénom du présentateur (optionnel)" />
+          <label class="btn-ghost btn-upload" for="input-presenter-photo">📷 Photo</label>
+          <input id="input-presenter-photo" type="file" accept="image/*" class="hidden" />
+        </div>
+
+        <button id="btn-start-game" class="btn-primary btn-lg">LANCER L'ÉMISSION</button>
+      </section>
+    </main>
+
+    <!-- ÉCRAN DE JEU PRINCIPAL -->
+    <main id="screen-game" class="screen screen-game hidden">
+      <!-- Pupitres des candidats -->
+      <section id="scoreboard" class="scoreboard" aria-label="Scores des candidats"></section>
+
+      <!-- Panneau lumineux TV -->
+      <section class="board-stage">
+        <div class="category-bar">
+          <span id="category-name" class="category-name">EXPRESSION</span>
+          <span id="timer-pill" class="timer-pill hidden">15s</span>
+        </div>
+        <div id="puzzle-board" class="puzzle-board" aria-live="polite"></div>
+      </section>
+
+      <!-- Bandeau animateur avec présentateur -->
+      <div class="host-row">
+        <div id="game-presenter-avatar" class="presenter-avatar-sm">🎙️</div>
+        <div id="host-banner" class="host-banner" role="status" aria-live="polite">
+          Bienvenue sur le plateau !
+        </div>
+      </div>
+
+      <!-- Zone centrale : Roue OU Clavier -->
+      <section class="play-zone">
+        <!-- Vue Roue -->
+        <div id="wheel-view" class="wheel-view">
+          <div class="wheel-wrapper">
+            <div class="wheel-pointer" aria-hidden="true">▼</div>
+            <canvas id="wheel-canvas" class="wheel-canvas"></canvas>
+          </div>
+          <div class="action-row">
+            <button id="btn-spin" class="btn-primary">TOURNER LA ROUE</button>
+            <button id="btn-buy-vowel" class="btn-secondary">VOYELLE (250 €)</button>
+            <button id="btn-solve" class="btn-accent">PROPOSER</button>
+          </div>
+        </div>
+
+        <!-- Vue Énigme Rapide (Toss-Up) -->
+        <div id="tossup-view" class="tossup-view hidden">
+          <p class="tossup-hint">Les lettres s'affichent une à une. Buzzez dès que vous avez la réponse pour gagner 1 000 € !</p>
+          <div id="tossup-buzzers" class="tossup-buzzers"></div>
+        </div>
+
+        <!-- Vue Clavier Lettres -->
+        <div id="keyboard-view" class="keyboard-view hidden">
+          <div id="keyboard-title" class="keyboard-title">Choisissez une consonne</div>
+          <div id="keyboard-grid" class="keyboard-grid"></div>
+          <button id="btn-cancel-keyboard" class="btn-ghost hidden">Retour</button>
+        </div>
+
+        <!-- Vue Finale : Sélection 3 consonnes + 1 voyelle -->
+        <div id="final-pick-view" class="keyboard-view hidden">
+          <div id="final-pick-title" class="keyboard-title">Choisissez 3 consonnes et 1 voyelle</div>
+          <div id="final-pick-status" class="final-pick-status"></div>
+          <div id="final-keyboard-grid" class="keyboard-grid"></div>
+        </div>
+
+        <!-- Vue Finale : Chrono & Réponse -->
+        <div id="final-solve-view" class="final-solve-view hidden">
+          <form id="final-solve-form" class="solve-form">
+            <input id="final-solve-input" class="text-input" type="text" autocomplete="off" placeholder="Tapez l'énigme finale..." />
+            <button type="submit" class="btn-primary">VALIDER</button>
+          </form>
+        </div>
+      </section>
+    </main>
+
+    <!-- MODALE : PROPOSER L'ÉNIGME -->
+    <div id="modal-solve" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-solve-title">
+      <div class="modal-card">
+        <h2 id="modal-solve-title" class="modal-title">Proposer l'énigme</h2>
+        <p id="modal-solve-cat" class="modal-sub"></p>
+        <form id="solve-form" class="solve-form">
+          <input id="solve-input" class="text-input" type="text" autocomplete="off" placeholder="Votre réponse..." required />
+          <div class="modal-actions">
+            <button type="button" id="btn-solve-cancel" class="btn-ghost">Annuler</button>
+            <button type="submit" class="btn-primary">Valider</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- MODALE : CHOIX SPÉCIAL (JOKER / MYSTÈRE / HOLD-UP) -->
+    <div id="modal-choice" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <h2 id="modal-choice-title" class="modal-title">Case Spéciale</h2>
+        <p id="modal-choice-desc" class="modal-desc"></p>
+        <div id="modal-choice-actions" class="modal-actions-col"></div>
+      </div>
+    </div>
+
+    <!-- MODALE : RÈGLES TV -->
+    <div id="modal-rules" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal-card modal-scroll">
+        <h2 class="modal-title">Règles officielles TV</h2>
+        <ul class="rules-list">
+          <li><strong>Énigme Rapide :</strong> Les lettres apparaissent une à une. Le premier qui buzze et trouve gagne <strong>1 000 €</strong> et la main.</li>
+          <li><strong>3 Manches :</strong> Tournez la roue (bouton ou glisser vers le bas), proposez une consonne pour gagner sa valeur × occurrences.</li>
+          <li><strong>Voyelles :</strong> Coûtent <strong>250 €</strong> (si votre cagnotte de manche le permet).</li>
+          <li><strong>BANQUEROUTE :</strong> Remet votre cagnotte de manche à 0 € et passe la main.</li>
+          <li><strong>JOKER :</strong> Protège contre une Banqueroute ou un Passe !</li>
+          <li><strong>MYSTÈRE :</strong> Prenez 500 € sûrs ou tentez le tout pour le tout (+2 000 € ou Banqueroute).</li>
+          <li><strong>CADEAU :</strong> Bonus de 1 500 € remporté si vous gagnez la manche.</li>
+          <li><strong>HOLD-UP :</strong> Si votre consonne est bonne, volez la cagnotte de manche d'un adversaire !</li>
+          <li><strong>Grande Finale :</strong> Le meilleur candidat tourne la Petite Roue (5 000 € à 100 000 €), reçoit <strong>R, S, T, L, N, E</strong>, choisit 3 consonnes + 1 voyelle et a 15 secondes pour gagner !</li>
+        </ul>
+        <button id="btn-close-rules" class="btn-primary">Compris !</button>
+      </div>
+    </div>
+
+    <!-- MODALE : FIN DE MANCHE / FIN D'ÉMISSION -->
+    <div id="modal-summary" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <h2 id="modal-summary-title" class="modal-title">Bravo !</h2>
+        <p id="modal-summary-answer" class="summary-answer"></p>
+        <p id="modal-summary-desc" class="modal-desc"></p>
+        <button id="btn-summary-next" class="btn-primary">Continuer</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

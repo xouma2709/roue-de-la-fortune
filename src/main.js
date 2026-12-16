@@ -1,0 +1,1114 @@
+import './style.css';
+import { PUZZLES, normalizeFrench, pickUniquePuzzles, pickFinalPuzzle } from './puzzles.js';
+import {
+  VOWEL_COST,
+  TOSSUP_REWARD,
+  MIN_ROUND_WIN,
+  GIFT_VALUE,
+  FINAL_GIVEN_LETTERS,
+  CONSONANTS,
+  VOWELS,
+  getWheelSegments,
+  FINAL_WHEEL_ENVELOPES,
+} from './wheelData.js';
+import { sound } from './sound.js';
+import { WheelRenderer } from './wheelCanvas.js';
+import { renderBoard } from './board.js';
+
+// --- Enregistrement PWA Service Worker & Install prompt ---
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}
+
+let deferredInstallPrompt = null;
+const btnInstall = document.getElementById('btn-install');
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  btnInstall.classList.remove('hidden');
+});
+btnInstall.addEventListener('click', async () => {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  await deferredInstallPrompt.userChoice;
+  deferredInstallPrompt = null;
+  btnInstall.classList.add('hidden');
+});
+
+// --- Sélecteurs DOM ---
+const el = {
+  phaseBadge: document.getElementById('phase-badge'),
+  btnRules: document.getElementById('btn-rules'),
+  btnMute: document.getElementById('btn-mute'),
+  screenHome: document.getElementById('screen-home'),
+  screenGame: document.getElementById('screen-game'),
+  modeSolo: document.getElementById('mode-solo'),
+  modeLocal: document.getElementById('mode-local'),
+  localCountGroup: document.getElementById('local-count-group'),
+  inputP1: document.getElementById('input-p1'),
+  inputP2: document.getElementById('input-p2'),
+  inputP3: document.getElementById('input-p3'),
+  inputPresenterName: document.getElementById('input-presenter-name'),
+  inputPresenterPhoto: document.getElementById('input-presenter-photo'),
+  heroPresenterAvatar: document.getElementById('hero-presenter-avatar'),
+  heroPresenterLabel: document.getElementById('hero-presenter-label'),
+  gamePresenterAvatar: document.getElementById('game-presenter-avatar'),
+  btnStartGame: document.getElementById('btn-start-game'),
+
+  scoreboard: document.getElementById('scoreboard'),
+  categoryName: document.getElementById('category-name'),
+  timerPill: document.getElementById('timer-pill'),
+  puzzleBoard: document.getElementById('puzzle-board'),
+  hostBanner: document.getElementById('host-banner'),
+
+  wheelView: document.getElementById('wheel-view'),
+  wheelCanvas: document.getElementById('wheel-canvas'),
+  btnSpin: document.getElementById('btn-spin'),
+  btnBuyVowel: document.getElementById('btn-buy-vowel'),
+  btnSolve: document.getElementById('btn-solve'),
+
+  tossupView: document.getElementById('tossup-view'),
+  tossupBuzzers: document.getElementById('tossup-buzzers'),
+
+  keyboardView: document.getElementById('keyboard-view'),
+  keyboardTitle: document.getElementById('keyboard-title'),
+  keyboardGrid: document.getElementById('keyboard-grid'),
+  btnCancelKeyboard: document.getElementById('btn-cancel-keyboard'),
+
+  finalPickView: document.getElementById('final-pick-view'),
+  finalPickTitle: document.getElementById('final-pick-title'),
+  finalPickStatus: document.getElementById('final-pick-status'),
+  finalKeyboardGrid: document.getElementById('final-keyboard-grid'),
+
+  finalSolveView: document.getElementById('final-solve-view'),
+  finalSolveForm: document.getElementById('final-solve-form'),
+  finalSolveInput: document.getElementById('final-solve-input'),
+
+  modalSolve: document.getElementById('modal-solve'),
+  modalSolveTitle: document.getElementById('modal-solve-title'),
+  modalSolveCat: document.getElementById('modal-solve-cat'),
+  solveForm: document.getElementById('solve-form'),
+  solveInput: document.getElementById('solve-input'),
+  btnSolveCancel: document.getElementById('btn-solve-cancel'),
+
+  modalChoice: document.getElementById('modal-choice'),
+  modalChoiceTitle: document.getElementById('modal-choice-title'),
+  modalChoiceDesc: document.getElementById('modal-choice-desc'),
+  modalChoiceActions: document.getElementById('modal-choice-actions'),
+
+  modalRules: document.getElementById('modal-rules'),
+  btnCloseRules: document.getElementById('btn-close-rules'),
+
+  modalSummary: document.getElementById('modal-summary'),
+  modalSummaryTitle: document.getElementById('modal-summary-title'),
+  modalSummaryAnswer: document.getElementById('modal-summary-answer'),
+  modalSummaryDesc: document.getElementById('modal-summary-desc'),
+  btnSummaryNext: document.getElementById('btn-summary-next'),
+};
+
+// --- Présentateur personnalisé (photo + prénom, sauvegardés localement) ---
+const PRESENTER_PHOTO_KEY = 'roue_presenter_photo';
+const PRESENTER_NAME_KEY = 'roue_presenter_name';
+
+function applyPresenterUI() {
+  const savedPhoto = localStorage.getItem(PRESENTER_PHOTO_KEY);
+  const savedName = localStorage.getItem(PRESENTER_NAME_KEY) || '';
+  if (el.inputPresenterName && !el.inputPresenterName.value && savedName) {
+    el.inputPresenterName.value = savedName;
+  }
+
+  const label = savedName ? `PRÉSENTÉ PAR ${savedName.toUpperCase()}` : 'ÉDITION TÉLÉVISÉE OFFICIELLE';
+  el.heroPresenterLabel.textContent = label;
+
+  const setAvatar = (container, src) => {
+    container.innerHTML = '';
+    const img = document.createElement('img');
+    img.src = src;
+    img.alt = savedName || 'Présentateur';
+    img.onerror = () => {
+      container.textContent = '🎙️';
+    };
+    container.appendChild(img);
+  };
+
+  const photoSrc = savedPhoto || '/presenter.jpg';
+  setAvatar(el.heroPresenterAvatar, photoSrc);
+  setAvatar(el.gamePresenterAvatar, photoSrc);
+}
+
+el.inputPresenterName.addEventListener('input', () => {
+  localStorage.setItem(PRESENTER_NAME_KEY, el.inputPresenterName.value.trim());
+  applyPresenterUI();
+});
+
+el.inputPresenterPhoto.addEventListener('change', (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      // Redimensionner proprement en carré 256x256 pour localStorage
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      const minSide = Math.min(img.width, img.height);
+      const sx = (img.width - minSide) / 2;
+      const sy = (img.height - minSide) / 2;
+      ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, 256, 256);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+      localStorage.setItem(PRESENTER_PHOTO_KEY, dataUrl);
+      applyPresenterUI();
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+});
+
+applyPresenterUI();
+
+// --- État global de la partie ---
+const state = {
+  mode: 'solo', // 'solo' | 'local'
+  localCount: 2,
+  players: [],
+  activePlayer: 0,
+  phase: 'home', // 'home' | 'tossup' | 'round' | 'final_spin' | 'final_pick' | 'final_solve'
+  roundNumber: 0, // 1..3
+  usedPuzzles: new Set(),
+  currentPuzzle: null,
+  revealed: new Set(),
+  usedLetters: new Set(),
+  pendingSegment: null,
+  tossupTimer: null,
+  tossupPool: [],
+  tossupBuzzedPlayer: null,
+  finalEnvelopeValue: 0,
+  finalChosenConsonants: [],
+  finalChosenVowel: null,
+  finalTimer: null,
+  finalSecondsLeft: 15,
+  aiTimeout: null,
+  summaryCallback: null,
+};
+
+const wheel = new WheelRenderer(el.wheelCanvas, handleWheelResult);
+wheel.onSwipeSpin = (power) => triggerSpin(power);
+window.addEventListener('resize', () => wheel.resize());
+
+// --- Helpers UI ---
+const fmtMoney = (n) => `${n.toLocaleString('fr-FR')} €`;
+
+function setHostMessage(msg) {
+  const name = localStorage.getItem(PRESENTER_NAME_KEY);
+  el.hostBanner.textContent = name ? `${name} : « ${msg} »` : msg;
+  el.gamePresenterAvatar.classList.remove('is-speaking');
+  void el.gamePresenterAvatar.offsetWidth;
+  el.gamePresenterAvatar.classList.add('is-speaking');
+}
+
+function showPlayView(viewName) {
+  el.wheelView.classList.toggle('hidden', viewName !== 'wheel');
+  el.tossupView.classList.toggle('hidden', viewName !== 'tossup');
+  el.keyboardView.classList.toggle('hidden', viewName !== 'keyboard');
+  el.finalPickView.classList.toggle('hidden', viewName !== 'final_pick');
+  el.finalSolveView.classList.toggle('hidden', viewName !== 'final_solve');
+  if (viewName === 'wheel') {
+    requestAnimationFrame(() => wheel.resize());
+  }
+}
+
+function renderScoreboard() {
+  el.scoreboard.className = `scoreboard ${state.players.length === 2 ? 'cols-2' : ''}`;
+  el.scoreboard.innerHTML = state.players
+    .map((p, idx) => {
+      const active = idx === state.activePlayer && state.phase !== 'tossup';
+      return `
+        <div class="player-card ${active ? 'is-active' : ''}">
+          <div class="player-name">${p.name}</div>
+          <div class="player-round-score">${fmtMoney(p.roundBank)}</div>
+          <div class="player-total-score">Total : ${fmtMoney(p.totalBank)}</div>
+          <div class="player-badges">
+            ${p.jokers > 0 ? `<span class="badge-mini">JOKER ×${p.jokers}</span>` : ''}
+            ${p.hasGift ? `<span class="badge-mini gift">CADEAU</span>` : ''}
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+}
+
+function refreshBoard(newChar = null) {
+  if (!state.currentPuzzle) return;
+  el.categoryName.textContent = state.currentPuzzle.category;
+  renderBoard(el.puzzleBoard, state.currentPuzzle.text, state.revealed, newChar);
+}
+
+function updateActionButtons() {
+  const player = state.players[state.activePlayer];
+  const isHumanTurn = player && !player.isAI && !wheel.isSpinning;
+  const remainingVowels = VOWELS.some((v) => !state.usedLetters.has(v));
+  const remainingConsonants = CONSONANTS.some((c) => !state.usedLetters.has(c));
+
+  if (state.phase === 'final_spin') {
+    el.btnSpin.textContent = 'TOURNER LA PETITE ROUE';
+    el.btnSpin.disabled = !isHumanTurn;
+    el.btnBuyVowel.classList.add('hidden');
+    el.btnSolve.classList.add('hidden');
+    el.wheelCanvas.dataset.disabled = String(!isHumanTurn);
+    return;
+  }
+
+  el.btnSpin.textContent = 'TOURNER LA ROUE';
+  el.btnBuyVowel.classList.remove('hidden');
+  el.btnSolve.classList.remove('hidden');
+
+  el.btnSpin.disabled = !isHumanTurn || !remainingConsonants;
+  el.btnBuyVowel.disabled = !isHumanTurn || player.roundBank < VOWEL_COST || !remainingVowels;
+  el.btnSolve.disabled = !isHumanTurn;
+  el.wheelCanvas.dataset.disabled = String(el.btnSpin.disabled);
+}
+
+function openChoiceModal(title, desc, buttons) {
+  el.modalChoiceTitle.textContent = title;
+  el.modalChoiceDesc.textContent = desc;
+  el.modalChoiceActions.innerHTML = '';
+  buttons.forEach((b) => {
+    const btn = document.createElement('button');
+    btn.className = b.variant || 'btn-primary';
+    btn.textContent = b.label;
+    btn.onclick = () => {
+      el.modalChoice.classList.add('hidden');
+      b.onClick();
+    };
+    el.modalChoiceActions.appendChild(btn);
+  });
+  el.modalChoice.classList.remove('hidden');
+}
+
+function openSummaryModal(title, answer, desc, btnLabel, onNext) {
+  el.modalSummaryTitle.textContent = title;
+  el.modalSummaryAnswer.textContent = answer;
+  el.modalSummaryDesc.textContent = desc;
+  el.btnSummaryNext.textContent = btnLabel;
+  state.summaryCallback = onNext;
+  el.modalSummary.classList.remove('hidden');
+}
+
+// --- Configuration écran d'accueil ---
+function updateSetupUI() {
+  el.modeSolo.classList.toggle('is-active', state.mode === 'solo');
+  el.modeLocal.classList.toggle('is-active', state.mode === 'local');
+  el.localCountGroup.classList.toggle('hidden', state.mode !== 'local');
+
+  el.inputP2.classList.toggle('hidden', state.mode !== 'local');
+  el.inputP3.classList.toggle('hidden', state.mode !== 'local' || state.localCount < 3);
+}
+
+el.modeSolo.addEventListener('click', () => {
+  state.mode = 'solo';
+  updateSetupUI();
+});
+
+el.modeLocal.addEventListener('click', () => {
+  state.mode = 'local';
+  updateSetupUI();
+});
+
+el.localCountGroup.querySelectorAll('.seg-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.localCount = Number(btn.dataset.count);
+    el.localCountGroup.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('is-active', b === btn));
+    updateSetupUI();
+  });
+});
+
+el.btnRules.addEventListener('click', () => el.modalRules.classList.remove('hidden'));
+el.btnCloseRules.addEventListener('click', () => el.modalRules.classList.add('hidden'));
+el.btnMute.addEventListener('click', () => {
+  const muted = sound.toggleMute();
+  el.btnMute.textContent = muted ? '🔇' : '🔊';
+});
+el.btnSummaryNext.addEventListener('click', () => {
+  el.modalSummary.classList.add('hidden');
+  if (state.summaryCallback) {
+    const cb = state.summaryCallback;
+    state.summaryCallback = null;
+    cb();
+  }
+});
+
+// --- Démarrage de l'émission ---
+el.btnStartGame.addEventListener('click', () => {
+  sound.init();
+  state.usedPuzzles.clear();
+  state.roundNumber = 0;
+
+  if (state.mode === 'solo') {
+    state.players = [
+      { name: el.inputP1.value.trim() || 'Vous', isAI: false, roundBank: 0, totalBank: 0, jokers: 0, hasGift: false },
+      { name: 'Sophie (IA)', isAI: true, roundBank: 0, totalBank: 0, jokers: 0, hasGift: false },
+      { name: 'Lucas (IA)', isAI: true, roundBank: 0, totalBank: 0, jokers: 0, hasGift: false },
+    ];
+  } else {
+    const names = [
+      el.inputP1.value.trim() || 'Joueur 1',
+      el.inputP2.value.trim() || 'Joueur 2',
+    ];
+    if (state.localCount === 3) names.push(el.inputP3.value.trim() || 'Joueur 3');
+    state.players = names.map((name) => ({
+      name,
+      isAI: false,
+      roundBank: 0,
+      totalBank: 0,
+      jokers: 0,
+      hasGift: false,
+    }));
+  }
+
+  el.screenHome.classList.add('hidden');
+  el.screenGame.classList.remove('hidden');
+  startTossUp();
+});
+
+// ==========================================
+// PHASE 0 : ÉNIGME RAPIDE (TOSS-UP)
+// ==========================================
+function startTossUp() {
+  state.phase = 'tossup';
+  el.phaseBadge.textContent = 'ÉNIGME RAPIDE • 1 000 €';
+  el.timerPill.classList.add('hidden');
+
+  const [puzzle] = pickUniquePuzzles(1, state.usedPuzzles);
+  state.currentPuzzle = puzzle;
+  state.revealed = new Set();
+
+  // Liste unique des lettres à révéler dans un ordre aléatoire
+  const uniqueChars = [...new Set(puzzle.text.replace(/[^A-Z]/g, '').split(''))];
+  state.tossupPool = uniqueChars.sort(() => Math.random() - 0.5);
+
+  renderScoreboard();
+  refreshBoard();
+  showPlayView('tossup');
+  setHostMessage('Énigme Rapide ! Buzzez dès que vous avez la réponse.');
+
+  // Créer les buzzers pour les joueurs humains
+  el.tossupBuzzers.innerHTML = '';
+  state.players.forEach((p, idx) => {
+    if (p.isAI) return;
+    const btn = document.createElement('button');
+    btn.className = 'btn-primary btn-lg';
+    btn.textContent = `🔔 BUZZER — ${p.name}`;
+    btn.onclick = () => onTossUpBuzz(idx);
+    el.tossupBuzzers.appendChild(btn);
+  });
+
+  startTossUpInterval();
+}
+
+function startTossUpInterval() {
+  clearInterval(state.tossupTimer);
+  state.tossupTimer = setInterval(() => {
+    if (!state.tossupPool.length) {
+      clearInterval(state.tossupTimer);
+      openSummaryModal(
+        'Temps écoulé !',
+        state.currentPuzzle.text,
+        'Personne n\'a trouvé l\'Énigme Rapide. Place à la Manche 1 !',
+        'Manche 1',
+        () => startClassicRound(1, 0)
+      );
+      return;
+    }
+
+    const nextChar = state.tossupPool.shift();
+    state.revealed.add(nextChar);
+    sound.ding(0);
+    refreshBoard(nextChar);
+
+    // En mode solo, une IA peut buzzer quand >= 65% des lettres sont révélées
+    const totalUnique = new Set(state.currentPuzzle.text.replace(/[^A-Z]/g, '')).size;
+    const ratio = state.revealed.size / Math.max(1, totalUnique);
+    if (state.mode === 'solo' && ratio >= 0.65 && Math.random() < 0.35) {
+      clearInterval(state.tossupTimer);
+      const aiIdx = Math.random() < 0.5 ? 1 : 2;
+      sound.winRound();
+      state.players[aiIdx].totalBank += TOSSUP_REWARD;
+      revealAllLetters();
+      renderScoreboard();
+      openSummaryModal(
+        `${state.players[aiIdx].name} buzze et gagne !`,
+        state.currentPuzzle.text,
+        `${state.players[aiIdx].name} remporte ${fmtMoney(TOSSUP_REWARD)} et prend la main pour la Manche 1.`,
+        'Manche 1',
+        () => startClassicRound(1, aiIdx)
+      );
+    }
+  }, 950);
+}
+
+function onTossUpBuzz(playerIdx) {
+  clearInterval(state.tossupTimer);
+  sound.special();
+  state.tossupBuzzedPlayer = playerIdx;
+  el.modalSolveTitle.textContent = `${state.players[playerIdx].name} — Énigme Rapide`;
+  el.modalSolveCat.textContent = state.currentPuzzle.category;
+  el.solveInput.value = '';
+  el.modalSolve.classList.remove('hidden');
+  el.solveInput.focus();
+}
+
+// ==========================================
+// PHASES 1 à 3 : MANCHES CLASSIQUES TV
+// ==========================================
+function startClassicRound(roundNum, starterIdx) {
+  clearTimeout(state.aiTimeout);
+  state.phase = 'round';
+  state.roundNumber = roundNum;
+  state.activePlayer = starterIdx;
+  state.pendingSegment = null;
+
+  el.phaseBadge.textContent = `MANCHE ${roundNum} / 3`;
+  el.timerPill.classList.add('hidden');
+
+  state.players.forEach((p) => {
+    p.roundBank = 0;
+    p.hasGift = false;
+  });
+
+  const [puzzle] = pickUniquePuzzles(1, state.usedPuzzles);
+  state.currentPuzzle = puzzle;
+  state.revealed = new Set();
+  state.usedLetters = new Set();
+
+  wheel.setSegments(getWheelSegments(roundNum), false);
+  renderScoreboard();
+  refreshBoard();
+  showPlayView('wheel');
+  beginPlayerTurn();
+}
+
+function beginPlayerTurn() {
+  clearTimeout(state.aiTimeout);
+  const player = state.players[state.activePlayer];
+  renderScoreboard();
+  showPlayView('wheel');
+  updateActionButtons();
+  setHostMessage(`C'est au tour de ${player.name} !`);
+
+  if (player.isAI) {
+    state.aiTimeout = setTimeout(() => runAITurn(), 950);
+  }
+}
+
+function nextPlayerTurn(reasonMsg) {
+  if (reasonMsg) setHostMessage(reasonMsg);
+  state.activePlayer = (state.activePlayer + 1) % state.players.length;
+  state.aiTimeout = setTimeout(() => beginPlayerTurn(), 1100);
+}
+
+function triggerSpin(power = 1) {
+  if (wheel.isSpinning) return;
+  el.btnSpin.disabled = true;
+  el.btnBuyVowel.disabled = true;
+  el.btnSolve.disabled = true;
+  el.wheelCanvas.dataset.disabled = 'true';
+  setHostMessage(`${state.players[state.activePlayer].name} fait tourner la roue...`);
+  wheel.spin(power);
+}
+
+el.btnSpin.addEventListener('click', () => triggerSpin(1));
+
+function handleWheelResult(segment) {
+  if (state.phase === 'final_spin') {
+    handleFinalWheelResult(segment);
+    return;
+  }
+
+  const player = state.players[state.activePlayer];
+
+  // 1. BANQUEROUTE
+  if (segment.type === 'bankrupt') {
+    sound.bankrupt();
+    if (player.jokers > 0) {
+      if (player.isAI) {
+        player.jokers--;
+        setHostMessage(`${player.name} utilise son JOKER pour éviter la Banqueroute !`);
+        renderScoreboard();
+        state.aiTimeout = setTimeout(() => beginPlayerTurn(), 1200);
+      } else {
+        openChoiceModal(
+          'BANQUEROUTE !',
+          `Vous avez un JOKER. Voulez-vous l'utiliser pour sauver vos ${fmtMoney(player.roundBank)} et garder la main ?`,
+          [
+            {
+              label: 'Utiliser le JOKER',
+              variant: 'btn-accent',
+              onClick: () => {
+                player.jokers--;
+                sound.special();
+                renderScoreboard();
+                beginPlayerTurn();
+              },
+            },
+            {
+              label: 'Subir la Banqueroute',
+              variant: 'btn-ghost',
+              onClick: () => applyBankrupt(player),
+            },
+          ]
+        );
+      }
+      return;
+    }
+    applyBankrupt(player);
+    return;
+  }
+
+  // 2. PASSE
+  if (segment.type === 'lose_turn') {
+    sound.buzz();
+    if (player.jokers > 0) {
+      if (player.isAI) {
+        player.jokers--;
+        setHostMessage(`${player.name} utilise son JOKER sur la case PASSE !`);
+        renderScoreboard();
+        state.aiTimeout = setTimeout(() => beginPlayerTurn(), 1200);
+      } else {
+        openChoiceModal(
+          'Case PASSE !',
+          'Voulez-vous utiliser votre JOKER pour garder la main ?',
+          [
+            {
+              label: 'Utiliser le JOKER',
+              variant: 'btn-accent',
+              onClick: () => {
+                player.jokers--;
+                sound.special();
+                renderScoreboard();
+                beginPlayerTurn();
+              },
+            },
+            {
+              label: 'Passer mon tour',
+              variant: 'btn-ghost',
+              onClick: () => nextPlayerTurn(`${player.name} tombe sur PASSE !`),
+            },
+          ]
+        );
+      }
+      return;
+    }
+    nextPlayerTurn(`${player.name} tombe sur PASSE !`);
+    return;
+  }
+
+  // 3. MYSTÈRE
+  if (segment.type === 'mystery') {
+    sound.special();
+    if (player.isAI) {
+      if (Math.random() < 0.5) {
+        state.pendingSegment = { ...segment, value: 500 };
+        setHostMessage(`${player.name} choisit la sécurité (500 €) sur MYSTÈRE.`);
+        state.aiTimeout = setTimeout(() => aiPickConsonant(), 900);
+      } else {
+        resolveMysteryFlip(player);
+      }
+      return;
+    }
+
+    openChoiceModal(
+      'CASE MYSTÈRE !',
+      'Prenez 500 € garantis par consonne, ou retournez la case pour tenter +2 000 € (risque de Banqueroute) !',
+      [
+        {
+          label: 'Retourner la case MYSTÈRE',
+          variant: 'btn-primary',
+          onClick: () => resolveMysteryFlip(player),
+        },
+        {
+          label: 'Prendre 500 € sûrs',
+          variant: 'btn-secondary',
+          onClick: () => {
+            state.pendingSegment = { ...segment, value: 500 };
+            openLetterKeyboard('consonant', 'MYSTÈRE (500 €) — Choisissez une consonne');
+          },
+        },
+      ]
+    );
+    return;
+  }
+
+  // 4. Autres cases (Cash, Joker, Cadeau, Hold-Up)
+  if (segment.type !== 'cash') sound.special();
+  state.pendingSegment = segment;
+
+  if (player.isAI) {
+    setHostMessage(`${player.name} tombe sur ${segment.label} !`);
+    state.aiTimeout = setTimeout(() => aiPickConsonant(), 900);
+  } else {
+    openLetterKeyboard('consonant', `${segment.label} — Choisissez une consonne`);
+  }
+}
+
+function applyBankrupt(player) {
+  player.roundBank = 0;
+  player.hasGift = false;
+  renderScoreboard();
+  nextPlayerTurn(`BANQUEROUTE ! ${player.name} perd sa cagnotte de manche.`);
+}
+
+function resolveMysteryFlip(player) {
+  const isJackpot = Math.random() < 0.55;
+  if (isJackpot) {
+    sound.winRound();
+    player.roundBank += 2000;
+    renderScoreboard();
+    state.pendingSegment = { type: 'cash', value: 500, label: 'MYSTÈRE +2 000 €' };
+    setHostMessage(`JACKPOT MYSTÈRE ! +2 000 € pour ${player.name} !`);
+    if (player.isAI) {
+      state.aiTimeout = setTimeout(() => aiPickConsonant(), 1000);
+    } else {
+      openLetterKeyboard('consonant', 'JACKPOT +2 000 € ! Choisissez une consonne');
+    }
+  } else {
+    sound.bankrupt();
+    applyBankrupt(player);
+  }
+}
+
+// --- Clavier Consonnes / Voyelles ---
+function openLetterKeyboard(type, title, allowCancel = false) {
+  const letters = type === 'vowel' ? VOWELS : CONSONANTS;
+  el.keyboardTitle.textContent = title;
+  el.btnCancelKeyboard.classList.toggle('hidden', !allowCancel);
+  el.keyboardGrid.innerHTML = '';
+
+  letters.forEach((letter) => {
+    const btn = document.createElement('button');
+    btn.className = `key-btn ${type === 'vowel' ? 'is-vowel' : ''}`;
+    btn.textContent = letter;
+    btn.disabled = state.usedLetters.has(letter);
+    btn.onclick = () => submitLetter(letter, type);
+    el.keyboardGrid.appendChild(btn);
+  });
+
+  showPlayView('keyboard');
+}
+
+el.btnBuyVowel.addEventListener('click', () => {
+  openLetterKeyboard('vowel', `Acheter une voyelle (${fmtMoney(VOWEL_COST)})`, true);
+});
+
+el.btnCancelKeyboard.addEventListener('click', () => {
+  showPlayView('wheel');
+  updateActionButtons();
+});
+
+function submitLetter(letter, type) {
+  const player = state.players[state.activePlayer];
+  state.usedLetters.add(letter);
+
+  if (type === 'vowel') {
+    player.roundBank = Math.max(0, player.roundBank - VOWEL_COST);
+  }
+
+  const count = [...state.currentPuzzle.text].filter((ch) => ch === letter).length;
+
+  if (count > 0) {
+    state.revealed.add(letter);
+    sound.ding(Math.min(count, 4));
+    refreshBoard(letter);
+
+    if (type === 'consonant' && state.pendingSegment) {
+      const seg = state.pendingSegment;
+      if (seg.type === 'joker') {
+        player.jokers++;
+        player.roundBank += count * seg.value;
+        setHostMessage(`Bien joué ! ${count} "${letter}" + 1 JOKER !`);
+      } else if (seg.type === 'gift') {
+        player.hasGift = true;
+        player.roundBank += count * seg.value;
+        setHostMessage(`Bravo ! ${count} "${letter}" + le CADEAU (${fmtMoney(GIFT_VALUE)}) !`);
+      } else if (seg.type === 'holdup') {
+        handleHoldUp(player, count, letter);
+        return;
+      } else {
+        const gain = count * (seg.value || 0);
+        player.roundBank += gain;
+        setHostMessage(`Oui ! ${count} "${letter}" → +${fmtMoney(gain)} !`);
+      }
+    } else {
+      setHostMessage(`Oui ! Il y a ${count} "${letter}" !`);
+    }
+
+    renderScoreboard();
+
+    // Vérifier si toutes les lettres sont révélées
+    if (isPuzzleCompletelyRevealed()) {
+      winClassicRound(player);
+      return;
+    }
+
+    state.aiTimeout = setTimeout(() => beginPlayerTurn(), 900);
+  } else {
+    sound.buzz();
+    renderScoreboard();
+    nextPlayerTurn(`Dommage ! Pas de "${letter}" dans l'énigme.`);
+  }
+}
+
+function handleHoldUp(player, count, letter) {
+  const targets = state.players
+    .map((p, idx) => ({ p, idx }))
+    .filter(({ p, idx }) => idx !== state.activePlayer && p.roundBank > 0);
+
+  if (!targets.length) {
+    player.roundBank += count * 500;
+    renderScoreboard();
+    setHostMessage(`HOLD-UP ! Personne n'avait d'argent : +${fmtMoney(count * 500)} offerts !`);
+    state.aiTimeout = setTimeout(() => beginPlayerTurn(), 1000);
+    return;
+  }
+
+  if (player.isAI) {
+    const richest = targets.sort((a, b) => b.p.roundBank - a.p.roundBank)[0];
+    const stolen = richest.p.roundBank;
+    richest.p.roundBank = 0;
+    player.roundBank += stolen;
+    renderScoreboard();
+    setHostMessage(`HOLD-UP ! ${player.name} vole ${fmtMoney(stolen)} à ${richest.p.name} !`);
+    state.aiTimeout = setTimeout(() => beginPlayerTurn(), 1200);
+    return;
+  }
+
+  openChoiceModal(
+    `HOLD-UP ! (${count} "${letter}")`,
+    'Choisissez le candidat dont vous voulez voler la cagnotte de manche :',
+    targets.map(({ p }) => ({
+      label: `Voler ${fmtMoney(p.roundBank)} à ${p.name}`,
+      variant: 'btn-primary',
+      onClick: () => {
+        const stolen = p.roundBank;
+        p.roundBank = 0;
+        player.roundBank += stolen;
+        sound.special();
+        renderScoreboard();
+        setHostMessage(`HOLD-UP réussi ! +${fmtMoney(stolen)} !`);
+        beginPlayerTurn();
+      },
+    }))
+  );
+}
+
+// --- Proposer l'énigme ---
+el.btnSolve.addEventListener('click', () => {
+  const player = state.players[state.activePlayer];
+  el.modalSolveTitle.textContent = `${player.name} — Proposer l'énigme`;
+  el.modalSolveCat.textContent = state.currentPuzzle.category;
+  el.solveInput.value = '';
+  el.modalSolve.classList.remove('hidden');
+  el.solveInput.focus();
+});
+
+el.btnSolveCancel.addEventListener('click', () => {
+  el.modalSolve.classList.add('hidden');
+  if (state.phase === 'tossup') {
+    startTossUpInterval();
+  }
+});
+
+el.solveForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const guess = normalizeFrench(el.solveInput.value);
+  const target = normalizeFrench(state.currentPuzzle.text);
+  el.modalSolve.classList.add('hidden');
+
+  if (state.phase === 'tossup') {
+    const pIdx = state.tossupBuzzedPlayer;
+    if (guess === target) {
+      sound.winRound();
+      state.players[pIdx].totalBank += TOSSUP_REWARD;
+      revealAllLetters();
+      renderScoreboard();
+      openSummaryModal(
+        `Bravo ${state.players[pIdx].name} !`,
+        state.currentPuzzle.text,
+        `Vous remportez ${fmtMoney(TOSSUP_REWARD)} et vous démarrez la Manche 1 !`,
+        'Manche 1',
+        () => startClassicRound(1, pIdx)
+      );
+    } else {
+      sound.buzz();
+      setHostMessage(`Mauvaise réponse de ${state.players[pIdx].name} ! L'énigme continue...`);
+      startTossUpInterval();
+    }
+    return;
+  }
+
+  // Manche classique
+  const player = state.players[state.activePlayer];
+  if (guess === target) {
+    winClassicRound(player);
+  } else {
+    sound.buzz();
+    nextPlayerTurn(`Non ! "${el.solveInput.value.toUpperCase()}" n'est pas la bonne réponse.`);
+  }
+});
+
+function isPuzzleCompletelyRevealed() {
+  return [...state.currentPuzzle.text].every((ch) => ch === ' ' || state.revealed.has(ch));
+}
+
+function revealAllLetters() {
+  [...state.currentPuzzle.text].forEach((ch) => {
+    if (ch !== ' ') state.revealed.add(ch);
+  });
+  refreshBoard();
+}
+
+function winClassicRound(player) {
+  sound.winRound();
+  revealAllLetters();
+
+  const baseGain = Math.max(MIN_ROUND_WIN, player.roundBank);
+  const giftBonus = player.hasGift ? GIFT_VALUE : 0;
+  const totalGain = baseGain + giftBonus;
+  player.totalBank += totalGain;
+  renderScoreboard();
+
+  const nextIsFinal = state.roundNumber >= 3;
+  const desc = giftBonus
+    ? `${player.name} remporte ${fmtMoney(baseGain)} + ${fmtMoney(giftBonus)} de Cadeau = ${fmtMoney(totalGain)} !`
+    : `${player.name} remporte ${fmtMoney(totalGain)} sur cette manche !`;
+
+  openSummaryModal(
+    `Manche ${state.roundNumber} remportée !`,
+    state.currentPuzzle.text,
+    desc,
+    nextIsFinal ? 'Place à la GRANDE FINALE' : `Manche ${state.roundNumber + 1}`,
+    () => {
+      if (nextIsFinal) {
+        startGrandFinal();
+      } else {
+        startClassicRound(state.roundNumber + 1, (state.activePlayer + 1) % state.players.length);
+      }
+    }
+  );
+}
+
+// --- Intelligence Artificielle réaliste ---
+function runAITurn() {
+  const player = state.players[state.activePlayer];
+  if (!player || !player.isAI) return;
+
+  const uniqueLetters = [...new Set(state.currentPuzzle.text.replace(/[^A-Z]/g, ''))];
+  const revealedRatio = state.revealed.size / Math.max(1, uniqueLetters.length);
+
+  // Tenter de résoudre si >= 72% révélé
+  if (revealedRatio >= 0.72 && Math.random() < 0.65) {
+    setHostMessage(`${player.name} propose la réponse !`);
+    state.aiTimeout = setTimeout(() => winClassicRound(player), 1000);
+    return;
+  }
+
+  // Acheter une voyelle si assez d'argent et voyelles restantes
+  const availVowels = VOWELS.filter((v) => !state.usedLetters.has(v));
+  if (player.roundBank >= VOWEL_COST && availVowels.length && Math.random() < 0.35) {
+    const preferred = ['E', 'A', 'I', 'O', 'U', 'Y'].find((v) => availVowels.includes(v));
+    setHostMessage(`${player.name} achète la voyelle "${preferred}"...`);
+    state.aiTimeout = setTimeout(() => submitLetter(preferred, 'vowel'), 850);
+    return;
+  }
+
+  // Sinon tourner la roue
+  const availConsonants = CONSONANTS.filter((c) => !state.usedLetters.has(c));
+  if (!availConsonants.length) {
+    winClassicRound(player);
+    return;
+  }
+  triggerSpin(0.9 + Math.random() * 0.3);
+}
+
+function aiPickConsonant() {
+  const freqOrder = ['R', 'S', 'T', 'L', 'N', 'D', 'C', 'M', 'P', 'V', 'B', 'G', 'F', 'H', 'Q', 'J', 'X', 'Z', 'K', 'W'];
+  const avail = freqOrder.filter((c) => !state.usedLetters.has(c));
+  const choice = avail[Math.floor(Math.random() * Math.min(4, avail.length))] || avail[0];
+  setHostMessage(`${state.players[state.activePlayer].name} propose la consonne "${choice}"...`);
+  state.aiTimeout = setTimeout(() => submitLetter(choice, 'consonant'), 750);
+}
+
+// ==========================================
+// PHASE 4 : LA GRANDE FINALE
+// ==========================================
+function startGrandFinal() {
+  // Trouver le grand gagnant
+  let bestIdx = 0;
+  state.players.forEach((p, i) => {
+    if (p.totalBank > state.players[bestIdx].totalBank) bestIdx = i;
+  });
+
+  state.activePlayer = bestIdx;
+  const finalist = state.players[bestIdx];
+
+  // Si c'est une IA qui a gagné, on affiche le podium final directement
+  if (finalist.isAI) {
+    openSummaryModal(
+      `${finalist.name} remporte l'émission !`,
+      `Cagnotte finale : ${fmtMoney(finalist.totalBank)}`,
+      'Retentez votre chance pour accéder à la Grande Finale et viser les 100 000 € !',
+      'Nouvelle Émission',
+      resetToHome
+    );
+    return;
+  }
+
+  state.phase = 'final_spin';
+  el.phaseBadge.textContent = 'LA GRANDE FINALE';
+  el.timerPill.classList.add('hidden');
+
+  state.currentPuzzle = pickFinalPuzzle(state.usedPuzzles);
+  state.revealed = new Set();
+  state.finalChosenConsonants = [];
+  state.finalChosenVowel = null;
+
+  wheel.setSegments(FINAL_WHEEL_ENVELOPES, true);
+  renderScoreboard();
+  refreshBoard();
+  showPlayView('wheel');
+  updateActionButtons();
+  setHostMessage(`${finalist.name}, tournez la Petite Roue pour tirer votre enveloppe secrète !`);
+}
+
+function handleFinalWheelResult(segment) {
+  sound.special();
+  state.finalEnvelopeValue = segment.value;
+  state.phase = 'final_pick';
+
+  // Révéler R, S, T, L, N, E
+  FINAL_GIVEN_LETTERS.forEach((ch) => state.revealed.add(ch));
+  refreshBoard();
+
+  setHostMessage('R, S, T, L, N, E sont offerts ! Choisissez 3 consonnes et 1 voyelle.');
+  renderFinalPickKeyboard();
+  showPlayView('final_pick');
+}
+
+function renderFinalPickKeyboard() {
+  const cLeft = 3 - state.finalChosenConsonants.length;
+  const vLeft = state.finalChosenVowel ? 0 : 1;
+  el.finalPickStatus.textContent = `Consonnes restantes : ${cLeft} • Voyelle restante : ${vLeft}`;
+
+  const allLetters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+  el.finalKeyboardGrid.innerHTML = '';
+
+  allLetters.forEach((letter) => {
+    const isGiven = FINAL_GIVEN_LETTERS.includes(letter);
+    const isVowel = VOWELS.includes(letter);
+    const isSelected = state.finalChosenConsonants.includes(letter) || state.finalChosenVowel === letter;
+
+    const btn = document.createElement('button');
+    btn.className = `key-btn ${isVowel ? 'is-vowel' : ''} ${isSelected ? 'is-selected' : ''}`;
+    btn.textContent = letter;
+    btn.disabled = isGiven || isSelected || (isVowel ? vLeft === 0 : cLeft === 0);
+
+    btn.onclick = () => {
+      sound.ding(0);
+      if (isVowel) state.finalChosenVowel = letter;
+      else state.finalChosenConsonants.push(letter);
+
+      if (state.finalChosenConsonants.length === 3 && state.finalChosenVowel) {
+        startFinalCountdown();
+      } else {
+        renderFinalPickKeyboard();
+      }
+    };
+
+    el.finalKeyboardGrid.appendChild(btn);
+  });
+}
+
+function startFinalCountdown() {
+  state.phase = 'final_solve';
+  [...state.finalChosenConsonants, state.finalChosenVowel].forEach((ch) => state.revealed.add(ch));
+  refreshBoard();
+
+  showPlayView('final_solve');
+  el.finalSolveInput.value = '';
+  el.finalSolveInput.focus();
+
+  state.finalSecondsLeft = 15;
+  el.timerPill.textContent = `${state.finalSecondsLeft}s`;
+  el.timerPill.classList.remove('hidden');
+  setHostMessage('TOP CHRONO ! 15 secondes pour trouver l\'énigme finale !');
+
+  clearInterval(state.finalTimer);
+  state.finalTimer = setInterval(() => {
+    state.finalSecondsLeft--;
+    el.timerPill.textContent = `${state.finalSecondsLeft}s`;
+    sound.countdownTick(state.finalSecondsLeft <= 5);
+
+    if (state.finalSecondsLeft <= 0) {
+      clearInterval(state.finalTimer);
+      finishGrandFinal(false);
+    }
+  }, 1000);
+}
+
+el.finalSolveForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (state.phase !== 'final_solve') return;
+  const guess = normalizeFrench(el.finalSolveInput.value);
+  const target = normalizeFrench(state.currentPuzzle.text);
+  if (guess === target) {
+    clearInterval(state.finalTimer);
+    finishGrandFinal(true);
+  } else {
+    sound.buzz();
+    setHostMessage('Non, essayez encore ! Le chrono tourne !');
+    el.finalSolveInput.select();
+  }
+});
+
+function finishGrandFinal(won) {
+  el.timerPill.classList.add('hidden');
+  revealAllLetters();
+  const finalist = state.players[state.activePlayer];
+
+  if (won) {
+    sound.winRound();
+    finalist.totalBank += state.finalEnvelopeValue;
+    renderScoreboard();
+    openSummaryModal(
+      'INCROYABLE VICTOIRE !',
+      state.currentPuzzle.text,
+      `L'enveloppe contenait ${fmtMoney(state.finalEnvelopeValue)} ! Votre cagnotte totale atteint ${fmtMoney(finalist.totalBank)} !`,
+      'Rejouer une émission',
+      resetToHome
+    );
+  } else {
+    sound.bankrupt();
+    openSummaryModal(
+      'Temps écoulé !',
+      state.currentPuzzle.text,
+      `Dommage ! L'enveloppe contenait ${fmtMoney(state.finalEnvelopeValue)}. Vous repartez tout de même avec ${fmtMoney(finalist.totalBank)} !`,
+      'Rejouer une émission',
+      resetToHome
+    );
+  }
+}
+
+function resetToHome() {
+  clearInterval(state.tossupTimer);
+  clearInterval(state.finalTimer);
+  clearTimeout(state.aiTimeout);
+  state.phase = 'home';
+  el.phaseBadge.textContent = 'PLATEAU TV';
+  el.screenGame.classList.add('hidden');
+  el.screenHome.classList.remove('hidden');
+}
+
+updateSetupUI();
