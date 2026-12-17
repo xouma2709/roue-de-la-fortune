@@ -193,13 +193,16 @@
       </section>
     </main>
 
-    <!-- MODALE : PROPOSER L'ÉNIGME -->
-    <div id="modal-solve" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-solve-title">
-      <div class="modal-card">
-        <h2 id="modal-solve-title" class="modal-title">Proposer l'énigme</h2>
-        <p id="modal-solve-cat" class="modal-sub"></p>
+    <!-- MODALE : PROPOSER L'ÉNIGME (ancrée en bas pour laisser le panneau visible) -->
+    <div id="modal-solve" class="modal-backdrop modal-bottom hidden" role="dialog" aria-modal="true" aria-labelledby="modal-solve-title">
+      <div class="modal-card modal-card-compact">
+        <div class="solve-header-row">
+          <h2 id="modal-solve-title" class="modal-title">Proposer l'énigme</h2>
+          <span id="modal-solve-cat" class="category-name"></span>
+        </div>
+        <div id="modal-solve-preview" class="solve-board-preview"></div>
         <form id="solve-form" class="solve-form">
-          <input id="solve-input" class="text-input" type="text" autocomplete="off" placeholder="Votre réponse..." required />
+          <input id="solve-input" class="text-input" type="text" autocomplete="off" placeholder="Tapez votre réponse..." required />
           <div class="modal-actions">
             <button type="button" id="btn-solve-cancel" class="btn-ghost">Annuler</button>
             <button type="submit" class="btn-primary">Valider</button>
@@ -223,9 +226,9 @@
         <h2 class="modal-title">Règles officielles TV</h2>
         <ul class="rules-list">
           <li><strong>Énigme Rapide :</strong> Les lettres apparaissent une à une. Le premier qui buzze et trouve gagne <strong>1 000 €</strong> et la main.</li>
-          <li><strong>3 Manches :</strong> Tournez la roue (bouton ou glisser vers le bas), proposez une consonne pour gagner sa valeur × occurrences.</li>
+          <li><strong>3 Manches :</strong> Tournez la roue (maintenir pour doser la puissance ou glisser), proposez une consonne pour gagner sa valeur × occurrences.</li>
           <li><strong>Voyelles :</strong> Coûtent <strong>250 €</strong> (si votre cagnotte de manche le permet).</li>
-          <li><strong>BANQUEROUTE :</strong> Remet votre cagnotte de manche à 0 € et passe la main.</li>
+          <li><strong>BANQUEROUTE :</strong> Remet <strong>toute votre cagnotte (manche + totale) à 0 €</strong> et passe la main.</li>
           <li><strong>JOKER :</strong> Protège contre une Banqueroute ou un Passe !</li>
           <li><strong>MYSTÈRE :</strong> Prenez 500 € sûrs ou tentez le tout pour le tout (+2 000 € ou Banqueroute).</li>
           <li><strong>CADEAU :</strong> Bonus de 1 500 € remporté si vous gagnez la manche.</li>

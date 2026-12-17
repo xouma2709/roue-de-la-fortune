@@ -200,6 +200,7 @@ const el = {
   modalSolve: document.getElementById('modal-solve'),
   modalSolveTitle: document.getElementById('modal-solve-title'),
   modalSolveCat: document.getElementById('modal-solve-cat'),
+  modalSolvePreview: document.getElementById('modal-solve-preview'),
   solveForm: document.getElementById('solve-form'),
   solveInput: document.getElementById('solve-input'),
   btnSolveCancel: document.getElementById('btn-solve-cancel'),
@@ -476,7 +477,14 @@ function isMyOnlineTurn() {
   return Boolean(active && active.id === state.myPlayerId);
 }
 
-function syncOnlineState(hostMsg = null) {
+function getMaskedPuzzlePreview() {
+  if (!state.currentPuzzle) return '';
+  return [...state.currentPuzzle.text]
+    .map((ch) => (ch === ' ' ? '  ' : state.revealed.has(ch) ? ch : '_'))
+    .join(' ');
+}
+
+function syncOnlineState(hostMsg = null, extra = {}) {
   if (state.mode !== 'online' || !state.onlineRoomCode) return;
   updateOnlineRoom(state.onlineRoomCode, {
     status: state.phase === 'home' ? 'finished' : 'playing',
@@ -490,6 +498,7 @@ function syncOnlineState(hostMsg = null) {
       usedLetters: [...state.usedLetters],
       hostMsg: hostMsg || el.hostBanner.textContent,
       updatedBy: state.myPlayerId,
+      ...extra,
     },
   });
 }
@@ -674,6 +683,8 @@ function renderOnlineLobby(room) {
     : "En attente que l'hôte lance l'émission...";
 }
 
+let lastSeenSpinId = null;
+
 function handleRemoteRoomUpdate(room) {
   if (room.status === 'lobby') {
     renderOnlineLobby(room);
@@ -682,6 +693,7 @@ function handleRemoteRoomUpdate(room) {
   const gs = room.game_state;
   if (!gs || !gs.currentPuzzle || gs.updatedBy === state.myPlayerId) return;
 
+  const prevPhase = state.phase;
   state.phase = gs.phase;
   state.roundNumber = gs.roundNumber;
   state.activePlayer = gs.activePlayer;
@@ -692,13 +704,53 @@ function handleRemoteRoomUpdate(room) {
 
   el.screenHome.classList.add('hidden');
   el.screenGame.classList.remove('hidden');
-  el.phaseBadge.textContent = `EN LIGNE (${room.code}) • MANCHE ${state.roundNumber || 1}/3`;
-  wheel.setSegments(getWheelSegments(state.roundNumber || 1), false);
+  el.screenGame.classList.remove('is-final-typing');
+
+  if (state.phase === 'tossup') {
+    el.phaseBadge.textContent = `EN LIGNE (${room.code}) • ÉNIGME RAPIDE`;
+    el.timerPill.classList.add('hidden');
+    if (prevPhase !== 'tossup') {
+      el.tossupBuzzers.innerHTML = '';
+      const myIdx = state.players.findIndex((p) => p.id === state.myPlayerId);
+      if (myIdx >= 0) {
+        const btn = document.createElement('button');
+        btn.className = 'btn-primary btn-lg';
+        btn.textContent = `🔔 BUZZER — ${state.players[myIdx].name}`;
+        btn.onclick = () => onTossUpBuzz(myIdx);
+        el.tossupBuzzers.appendChild(btn);
+      }
+    }
+    showPlayView('tossup');
+  } else if (state.phase.startsWith('final_')) {
+    const finalist = state.players[state.activePlayer];
+    el.phaseBadge.textContent = `EN LIGNE (${room.code}) • GRANDE FINALE (${finalist?.name || ''})`;
+    wheel.setSegments(FINAL_WHEEL_ENVELOPES, true);
+    if (gs.finalSecondsLeft !== undefined && state.phase === 'final_solve') {
+      el.timerPill.textContent = `${gs.finalSecondsLeft}s`;
+      el.timerPill.classList.remove('hidden');
+    } else {
+      el.timerPill.classList.add('hidden');
+    }
+    showPlayView('wheel');
+    updateActionButtons();
+  } else {
+    el.phaseBadge.textContent = `EN LIGNE (${room.code}) • MANCHE ${state.roundNumber || 1}/3`;
+    el.timerPill.classList.add('hidden');
+    wheel.setSegments(getWheelSegments(state.roundNumber || 1), false);
+    showPlayView('wheel');
+    updateActionButtons();
+  }
+
   renderScoreboard();
   refreshBoard();
-  showPlayView('wheel');
-  updateActionButtons();
   if (gs.hostMsg) el.hostBanner.textContent = gs.hostMsg;
+
+  // Animer la roue en direct chez les autres joueurs quand l'adversaire la tourne
+  if (gs.spinEvent && gs.spinEvent.id !== lastSeenSpinId) {
+    lastSeenSpinId = gs.spinEvent.id;
+    setPowerMeterUI(gs.spinEvent.power || 0.55);
+    wheel.spin(gs.spinEvent.power || 0.55);
+  }
 }
 
 // --- Statistiques joueur (localStorage + Firebase) ---
@@ -844,8 +896,8 @@ el.btnStartOnline.addEventListener('click', () => {
   }));
   el.screenHome.classList.add('hidden');
   el.screenGame.classList.remove('hidden');
-  startClassicRound(1, 0);
-  syncOnlineState("L'émission en ligne commence !");
+  startTossUp();
+  syncOnlineState("Énigme Rapide en ligne ! Le premier qui trouve commence !");
 });
 
 el.localCountGroup.querySelectorAll('.seg-btn').forEach((btn) => {
@@ -958,6 +1010,9 @@ function startTossUpInterval() {
     state.revealed.add(nextChar);
     sound.ding(0);
     refreshBoard(nextChar);
+    if (state.mode === 'online' && state.isOnlineHost) {
+      syncOnlineState('Énigme Rapide ! Buzzez dès que vous avez la réponse.');
+    }
 
     // En mode solo, une IA peut buzzer quand >= 65% des lettres sont révélées
     const totalUnique = new Set(state.currentPuzzle.text.replace(/[^A-Z]/g, '')).size;
@@ -986,6 +1041,7 @@ function onTossUpBuzz(playerIdx) {
   state.tossupBuzzedPlayer = playerIdx;
   el.modalSolveTitle.textContent = `${state.players[playerIdx].name} — Énigme Rapide`;
   el.modalSolveCat.textContent = state.currentPuzzle.category;
+  if (el.modalSolvePreview) el.modalSolvePreview.textContent = getMaskedPuzzlePreview();
   el.solveInput.value = '';
   el.modalSolve.classList.remove('hidden');
   el.solveInput.focus();
@@ -1068,7 +1124,11 @@ function triggerSpin(power = 0.55) {
   el.btnSolve.disabled = true;
   el.wheelCanvas.dataset.disabled = 'true';
   setPowerMeterUI(power);
-  setHostMessage(`${state.players[state.activePlayer].name} lance la roue (${Math.round(power * 100)}%)...`);
+  const msg = `${state.players[state.activePlayer].name} lance la roue (${Math.round(power * 100)}%)...`;
+  setHostMessage(msg);
+  syncOnlineState(msg, {
+    spinEvent: { id: `${Date.now()}_${Math.random()}`, power },
+  });
   wheel.spin(power);
 }
 
@@ -1234,17 +1294,20 @@ function handleWheelResult(segment) {
   // 4. Autres cases (Cash, Joker, Cadeau, Hold-Up)
   if (segment.type !== 'cash') sound.special();
   state.pendingSegment = segment;
+  const landedMsg = `${player.name} joue pour ${segment.label} !`;
+  setHostMessage(landedMsg);
+  syncOnlineState(landedMsg);
 
   if (player.isAI) {
-    setHostMessage(`${player.name} tombe sur ${segment.label} !`);
     state.aiTimeout = setTimeout(() => aiPickConsonant(), 900);
-  } else {
+  } else if (isMyOnlineTurn()) {
     openLetterKeyboard('consonant', `${segment.label} — Choisissez une consonne`);
   }
 }
 
 function applyBankrupt(player) {
   player.roundBank = 0;
+  player.totalBank = 0;
   player.hasGift = false;
   if (!player.isAI) {
     updateStats((s) => {
@@ -1252,7 +1315,7 @@ function applyBankrupt(player) {
     });
   }
   renderScoreboard();
-  nextPlayerTurn(`BANQUEROUTE ! ${player.name} perd sa cagnotte de manche.`, 'shock');
+  nextPlayerTurn(`BANQUEROUTE ! ${player.name} perd TOUTE sa cagnotte !`, 'shock');
 }
 
 function resolveMysteryFlip(player) {
@@ -1340,6 +1403,7 @@ function submitLetter(letter, type) {
     }
 
     renderScoreboard();
+    syncOnlineState();
 
     // Vérifier si toutes les lettres sont révélées
     if (isPuzzleCompletelyRevealed()) {
@@ -1351,7 +1415,7 @@ function submitLetter(letter, type) {
   } else {
     sound.buzz();
     renderScoreboard();
-    nextPlayerTurn(`Dommage ! Pas de "${letter}" dans l'énigme.`);
+    nextPlayerTurn(`Dommage ! ${player.name} propose "${letter}" : absent de l'énigme.`);
   }
 }
 
@@ -1403,6 +1467,7 @@ el.btnSolve.addEventListener('click', () => {
   const player = state.players[state.activePlayer];
   el.modalSolveTitle.textContent = `${player.name} — Proposer l'énigme`;
   el.modalSolveCat.textContent = state.currentPuzzle.category;
+  if (el.modalSolvePreview) el.modalSolvePreview.textContent = getMaskedPuzzlePreview();
   el.solveInput.value = '';
   el.modalSolve.classList.remove('hidden');
   el.solveInput.focus();
@@ -1579,7 +1644,9 @@ function startGrandFinal() {
   refreshBoard();
   showPlayView('wheel');
   updateActionButtons();
-  setHostMessage(`${finalist.name}, tournez la Petite Roue pour tirer votre enveloppe secrète !`);
+  const finalMsg = `GRANDE FINALE ! ${finalist.name} tourne la Petite Roue !`;
+  setHostMessage(finalMsg, 'celebrate');
+  syncOnlineState(finalMsg);
 }
 
 function handleFinalWheelResult(segment) {
@@ -1591,9 +1658,13 @@ function handleFinalWheelResult(segment) {
   FINAL_GIVEN_LETTERS.forEach((ch) => state.revealed.add(ch));
   refreshBoard();
 
-  setHostMessage('R, S, T, L, N, E sont offerts ! Choisissez 3 consonnes et 1 voyelle.');
-  renderFinalPickKeyboard();
-  showPlayView('final_pick');
+  const msg = 'R, S, T, L, N, E sont offerts ! Choix de 3 consonnes et 1 voyelle...';
+  setHostMessage(msg);
+  syncOnlineState(msg);
+  if (isMyOnlineTurn()) {
+    renderFinalPickKeyboard();
+    showPlayView('final_pick');
+  }
 }
 
 function renderFinalPickKeyboard() {
@@ -1635,20 +1706,25 @@ function startFinalCountdown() {
   [...state.finalChosenConsonants, state.finalChosenVowel].forEach((ch) => state.revealed.add(ch));
   refreshBoard();
 
-  showPlayView('final_solve');
-  el.finalSolveInput.value = '';
-  el.finalSolveInput.focus();
+  if (isMyOnlineTurn()) {
+    el.screenGame.classList.add('is-final-typing');
+    showPlayView('final_solve');
+    el.finalSolveInput.value = '';
+    el.finalSolveInput.focus();
+  }
 
   state.finalSecondsLeft = 15;
   el.timerPill.textContent = `${state.finalSecondsLeft}s`;
   el.timerPill.classList.remove('hidden');
   setHostMessage('TOP CHRONO ! 15 secondes pour trouver l\'énigme finale !');
+  syncOnlineState('TOP CHRONO ! 15 secondes pour la Grande Finale !', { finalSecondsLeft: 15 });
 
   clearInterval(state.finalTimer);
   state.finalTimer = setInterval(() => {
     state.finalSecondsLeft--;
     el.timerPill.textContent = `${state.finalSecondsLeft}s`;
     sound.countdownTick(state.finalSecondsLeft <= 5);
+    syncOnlineState(null, { finalSecondsLeft: state.finalSecondsLeft });
 
     if (state.finalSecondsLeft <= 0) {
       clearInterval(state.finalTimer);
@@ -1673,6 +1749,7 @@ el.finalSolveForm.addEventListener('submit', (e) => {
 });
 
 function finishGrandFinal(won) {
+  el.screenGame.classList.remove('is-final-typing');
   el.timerPill.classList.add('hidden');
   revealAllLetters();
   const finalist = state.players[state.activePlayer];
@@ -1681,6 +1758,7 @@ function finishGrandFinal(won) {
     sound.winRound();
     finalist.totalBank += state.finalEnvelopeValue;
     renderScoreboard();
+    syncOnlineState(`INCROYABLE ! ${finalist.name} remporte la Grande Finale (${fmtMoney(state.finalEnvelopeValue)}) !`);
     updateStats((s) => {
       s.gamesPlayed += 1;
       s.wins += 1;
