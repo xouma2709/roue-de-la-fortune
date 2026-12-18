@@ -163,6 +163,16 @@
           </div>
         </div>
 
+        <!-- Vue Révélation de Lettre (Pion Scrabble + Gain, 2.5s) -->
+        <div id="letter-reveal-view" class="letter-reveal-view hidden" aria-live="polite">
+          <div id="reveal-player-label" class="reveal-player-label">Candidat propose</div>
+          <div id="reveal-tile" class="scrabble-tile">
+            <span id="reveal-letter" class="scrabble-letter">A</span>
+            <span id="reveal-count" class="scrabble-count">×2</span>
+          </div>
+          <div id="reveal-gain" class="reveal-gain">+1 000 €</div>
+        </div>
+
         <!-- Vue Énigme Rapide (Toss-Up) -->
         <div id="tossup-view" class="tossup-view hidden">
           <p class="tossup-hint">Les lettres s'affichent une à une. Buzzez dès que vous avez la réponse pour gagner 1 000 € !</p>

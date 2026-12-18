@@ -503,8 +503,17 @@ function syncOnlineState(hostMsg = null, extra = {}) {
   });
 }
 
+const letterRevealView = document.getElementById('letter-reveal-view');
+const revealPlayerLabel = document.getElementById('reveal-player-label');
+const revealTile = document.getElementById('reveal-tile');
+const revealLetter = document.getElementById('reveal-letter');
+const revealCount = document.getElementById('reveal-count');
+const revealGain = document.getElementById('reveal-gain');
+let lastSeenRevealId = null;
+
 function showPlayView(viewName) {
   el.wheelView.classList.toggle('hidden', viewName !== 'wheel');
+  letterRevealView?.classList.toggle('hidden', viewName !== 'letter_reveal');
   el.tossupView.classList.toggle('hidden', viewName !== 'tossup');
   el.keyboardView.classList.toggle('hidden', viewName !== 'keyboard');
   el.finalPickView.classList.toggle('hidden', viewName !== 'final_pick');
@@ -512,6 +521,21 @@ function showPlayView(viewName) {
   if (viewName === 'wheel') {
     requestAnimationFrame(() => wheel.resize());
   }
+}
+
+function showLetterReveal(playerName, letter, count, gainText, isHit) {
+  if (!letterRevealView) return;
+  revealPlayerLabel.textContent = `${playerName} propose`;
+  revealLetter.textContent = letter;
+  revealCount.textContent = count > 0 ? `×${count}` : '✕';
+  revealGain.textContent = gainText;
+  revealTile.classList.toggle('is-miss', !isHit);
+  revealGain.classList.toggle('is-miss', !isHit);
+  // Relancer l'animation pop
+  revealTile.style.animation = 'none';
+  void revealTile.offsetWidth;
+  revealTile.style.animation = '';
+  showPlayView('letter_reveal');
 }
 
 function renderScoreboard() {
@@ -794,6 +818,16 @@ function handleRemoteRoomUpdate(room) {
     setPowerMeterUI(gs.spinEvent.power || 0.55);
     wheel.spin(gs.spinEvent.power || 0.55);
   }
+
+  // Afficher le pion Scrabble en direct chez les autres joueurs pendant 2.5s
+  if (gs.letterReveal && gs.letterReveal.id !== lastSeenRevealId) {
+    lastSeenRevealId = gs.letterReveal.id;
+    const r = gs.letterReveal;
+    showLetterReveal(r.playerName, r.letter, r.count, r.gainText, r.isHit);
+    setTimeout(() => {
+      if (state.phase === 'round') showPlayView('wheel');
+    }, 2500);
+  }
 }
 
 // --- Statistiques joueur (localStorage + Firebase) ---
@@ -1000,11 +1034,12 @@ el.btnStartGame.addEventListener('click', () => {
 });
 
 // ==========================================
-// PHASE 0 : ÉNIGME RAPIDE (TOSS-UP)
+// PHASE 0 : ÉNIGME RAPIDE (TOSS-UP) — AVANT CHAQUE MANCHE
 // ==========================================
-function startTossUp() {
+function startTossUp(nextRoundNum = 1) {
   state.phase = 'tossup';
-  el.phaseBadge.textContent = 'ÉNIGME RAPIDE • 1 000 €';
+  state.tossupNextRound = nextRoundNum;
+  el.phaseBadge.textContent = `ÉNIGME RAPIDE ${nextRoundNum} • 1 000 €`;
   el.timerPill.classList.add('hidden');
 
   const puzzle = pickTossUpPuzzle(state.usedPuzzles);
@@ -1018,7 +1053,7 @@ function startTossUp() {
   renderScoreboard();
   refreshBoard();
   showPlayView('tossup');
-  setHostMessage('Énigme Rapide ! Buzzez dès que vous avez la réponse.');
+  setHostMessage(`Énigme Rapide ${nextRoundNum} ! Buzzez dès que vous avez la réponse.`);
 
   // Créer les buzzers pour les joueurs humains
   el.tossupBuzzers.innerHTML = '';
@@ -1036,15 +1071,16 @@ function startTossUp() {
 
 function startTossUpInterval() {
   clearInterval(state.tossupTimer);
+  const nextR = state.tossupNextRound || 1;
   state.tossupTimer = setInterval(() => {
     if (!state.tossupPool.length) {
       clearInterval(state.tossupTimer);
       openSummaryModal(
         'Temps écoulé !',
         state.currentPuzzle.text,
-        'Personne n\'a trouvé l\'Énigme Rapide. Place à la Manche 1 !',
-        'Manche 1',
-        () => startClassicRound(1, 0)
+        `Personne n'a trouvé l'Énigme Rapide. Place à la Manche ${nextR} !`,
+        `Manche ${nextR}`,
+        () => startClassicRound(nextR, 0)
       );
       return;
     }
@@ -1054,7 +1090,7 @@ function startTossUpInterval() {
     sound.ding(0);
     refreshBoard(nextChar);
     if (state.mode === 'online' && state.isOnlineHost) {
-      syncOnlineState('Énigme Rapide ! Buzzez dès que vous avez la réponse.');
+      syncOnlineState(`Énigme Rapide ${nextR} ! Buzzez dès que vous avez la réponse.`);
     }
 
     // En mode solo, une IA peut buzzer quand >= 65% des lettres sont révélées
@@ -1070,9 +1106,9 @@ function startTossUpInterval() {
       openSummaryModal(
         `${state.players[aiIdx].name} buzze et gagne !`,
         state.currentPuzzle.text,
-        `${state.players[aiIdx].name} remporte ${fmtMoney(TOSSUP_REWARD)} et prend la main pour la Manche 1.`,
-        'Manche 1',
-        () => startClassicRound(1, aiIdx)
+        `${state.players[aiIdx].name} remporte ${fmtMoney(TOSSUP_REWARD)} et prend la main pour la Manche ${nextR}.`,
+        `Manche ${nextR}`,
+        () => startClassicRound(nextR, aiIdx)
       );
     }
   }, 950);
@@ -1432,22 +1468,29 @@ function submitLetter(letter, type) {
     sound.ding(Math.min(count, 4));
     refreshBoard(letter);
 
+    let gainText = `VOYELLE (${count}×)`;
     if (type === 'consonant' && state.pendingSegment) {
       const seg = state.pendingSegment;
       if (seg.type === 'joker') {
         player.jokers++;
-        player.roundBank += count * seg.value;
+        const gain = count * seg.value;
+        player.roundBank += gain;
+        gainText = `+${fmtMoney(gain)} & JOKER`;
         setHostMessage(`Bien joué ! ${count} "${letter}" + 1 JOKER !`);
       } else if (seg.type === 'gift') {
         player.hasGift = true;
-        player.roundBank += count * seg.value;
+        const gain = count * seg.value;
+        player.roundBank += gain;
+        gainText = `+${fmtMoney(gain)} & CADEAU`;
         setHostMessage(`Bravo ! ${count} "${letter}" + le CADEAU (${fmtMoney(GIFT_VALUE)}) !`);
       } else if (seg.type === 'holdup') {
+        showLetterReveal(player.name, letter, count, 'HOLD-UP !', true);
         handleHoldUp(player, count, letter);
         return;
       } else {
         const gain = count * (seg.value || 0);
         player.roundBank += gain;
+        gainText = `+${fmtMoney(gain)}`;
         setHostMessage(`Oui ! ${count} "${letter}" → +${fmtMoney(gain)} !`);
       }
     } else {
@@ -1455,10 +1498,23 @@ function submitLetter(letter, type) {
     }
 
     renderScoreboard();
+    showLetterReveal(player.name, letter, count, gainText, true);
+
+    const revealPayload = {
+      letterReveal: {
+        id: `${Date.now()}_${Math.random()}`,
+        playerName: player.name,
+        letter,
+        count,
+        gainText,
+        isHit: true,
+      },
+    };
 
     // Vérifier si toutes les lettres sont révélées
     if (isPuzzleCompletelyRevealed()) {
-      winClassicRound(player);
+      syncOnlineState(null, revealPayload);
+      state.aiTimeout = setTimeout(() => winClassicRound(player), 1800);
       return;
     }
 
@@ -1468,16 +1524,30 @@ function submitLetter(letter, type) {
       sound.special();
       const noConsMsg = "PLUS DE CONSONNES ! On ne peut plus tourner la roue : achetez une voyelle ou proposez l'énigme !";
       setHostMessage(noConsMsg, 'celebrate');
-      syncOnlineState(noConsMsg);
+      syncOnlineState(noConsMsg, revealPayload);
     } else {
-      syncOnlineState();
+      syncOnlineState(null, revealPayload);
     }
 
-    state.aiTimeout = setTimeout(() => beginPlayerTurn(), 1100);
+    state.aiTimeout = setTimeout(() => beginPlayerTurn(), 2600);
   } else {
     sound.buzz();
     renderScoreboard();
-    nextPlayerTurn(`Dommage ! ${player.name} propose "${letter}" : absent de l'énigme.`);
+    showLetterReveal(player.name, letter, 0, 'ABSENT • 0 €', false);
+    const missMsg = `Dommage ! ${player.name} propose "${letter}" : absent de l'énigme.`;
+    setHostMessage(missMsg);
+    state.activePlayer = (state.activePlayer + 1) % state.players.length;
+    syncOnlineState(missMsg, {
+      letterReveal: {
+        id: `${Date.now()}_${Math.random()}`,
+        playerName: player.name,
+        letter,
+        count: 0,
+        gainText: 'ABSENT • 0 €',
+        isHit: false,
+      },
+    });
+    state.aiTimeout = setTimeout(() => beginPlayerTurn(), 2600);
   }
 }
 
@@ -1550,6 +1620,7 @@ el.solveForm.addEventListener('submit', (e) => {
 
   if (state.phase === 'tossup') {
     const pIdx = state.tossupBuzzedPlayer;
+    const nextR = state.tossupNextRound || 1;
     if (guess === target) {
       sound.winRound();
       state.players[pIdx].totalBank += TOSSUP_REWARD;
@@ -1558,9 +1629,9 @@ el.solveForm.addEventListener('submit', (e) => {
       openSummaryModal(
         `Bravo ${state.players[pIdx].name} !`,
         state.currentPuzzle.text,
-        `Vous remportez ${fmtMoney(TOSSUP_REWARD)} et vous démarrez la Manche 1 !`,
-        'Manche 1',
-        () => startClassicRound(1, pIdx)
+        `Vous remportez ${fmtMoney(TOSSUP_REWARD)} et vous démarrez la Manche ${nextR} !`,
+        `Manche ${nextR}`,
+        () => startClassicRound(nextR, pIdx)
       );
     } else {
       sound.buzz();
@@ -1615,12 +1686,12 @@ function winClassicRound(player) {
     `Manche ${state.roundNumber} remportée !`,
     state.currentPuzzle.text,
     desc,
-    nextIsFinal ? 'Place à la GRANDE FINALE' : `Manche ${state.roundNumber + 1}`,
+    nextIsFinal ? 'Place à la GRANDE FINALE' : `Énigme Rapide ${state.roundNumber + 1}`,
     () => {
       if (nextIsFinal) {
         startGrandFinal();
       } else {
-        startClassicRound(state.roundNumber + 1, (state.activePlayer + 1) % state.players.length);
+        startTossUp(state.roundNumber + 1);
       }
     }
   );

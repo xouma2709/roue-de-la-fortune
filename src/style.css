@@ -1415,3 +1415,88 @@ html, body {
 .keyboard-header .keyboard-title {
   text-align: left;
 }
+
+/* Révélation de lettre façon pion de Scrabble */
+.letter-reveal-view {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px;
+}
+
+.reveal-player-label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.scrabble-tile {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  border-radius: 18px;
+  background: linear-gradient(145deg, #fef3c7 0%, #f5d08a 55%, #d9a04b 100%);
+  border: 3px solid #fde68a;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5), inset 0 2px 4px rgba(255, 255, 255, 0.85);
+  display: grid;
+  place-items: center;
+  animation: tilePop 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.scrabble-tile.is-miss {
+  background: linear-gradient(145deg, #fecdd3 0%, #fb7185 60%, #be123c 100%);
+  border-color: #fda4af;
+}
+
+.scrabble-letter {
+  font-family: 'Montserrat', sans-serif;
+  font-size: 3.6rem;
+  font-weight: 900;
+  color: #1e293b;
+  line-height: 1;
+}
+
+.scrabble-tile.is-miss .scrabble-letter {
+  color: #ffffff;
+}
+
+.scrabble-count {
+  position: absolute;
+  bottom: 8px;
+  right: 10px;
+  font-family: 'Montserrat', sans-serif;
+  font-size: 0.9rem;
+  font-weight: 900;
+  color: #78350f;
+}
+
+.scrabble-tile.is-miss .scrabble-count {
+  color: #ffe4e6;
+}
+
+.reveal-gain {
+  font-family: 'Montserrat', sans-serif;
+  font-size: 1.2rem;
+  font-weight: 900;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.22);
+  border: 1.5px solid var(--emerald);
+  color: #6ee7b7;
+}
+
+.reveal-gain.is-miss {
+  background: rgba(225, 29, 72, 0.22);
+  border-color: var(--coral);
+  color: #fda4af;
+}
+
+@keyframes tilePop {
+  0% { transform: scale(0.4) rotate(-8deg); opacity: 0; }
+  70% { transform: scale(1.08) rotate(2deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
