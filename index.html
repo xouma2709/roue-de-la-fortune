@@ -171,14 +171,20 @@
 
         <!-- Vue Clavier Lettres -->
         <div id="keyboard-view" class="keyboard-view hidden">
-          <div id="keyboard-title" class="keyboard-title">Choisissez une consonne</div>
+          <div class="keyboard-header">
+            <div id="keyboard-title" class="keyboard-title">Choisissez une consonne</div>
+            <button id="btn-toggle-kb" class="btn-ghost btn-xs" type="button">AZERTY</button>
+          </div>
           <div id="keyboard-grid" class="keyboard-grid"></div>
           <button id="btn-cancel-keyboard" class="btn-ghost hidden">Retour</button>
         </div>
 
         <!-- Vue Finale : Sélection 3 consonnes + 1 voyelle -->
         <div id="final-pick-view" class="keyboard-view hidden">
-          <div id="final-pick-title" class="keyboard-title">Choisissez 3 consonnes et 1 voyelle</div>
+          <div class="keyboard-header">
+            <div id="final-pick-title" class="keyboard-title">Choisissez 3 consonnes et 1 voyelle</div>
+            <button id="btn-toggle-kb-final" class="btn-ghost btn-xs" type="button">AZERTY</button>
+          </div>
           <div id="final-pick-status" class="final-pick-status"></div>
           <div id="final-keyboard-grid" class="keyboard-grid"></div>
         </div>

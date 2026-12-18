@@ -540,11 +540,54 @@ function refreshBoard(newChar = null) {
   renderBoard(el.puzzleBoard, state.currentPuzzle.text, state.revealed, newChar);
 }
 
+// --- Disposition clavier (ABC ou AZERTY, mémorisée) ---
+const KB_LAYOUT_KEY = 'roue_keyboard_layout';
+let keyboardLayout = localStorage.getItem(KB_LAYOUT_KEY) || 'azerty';
+const AZERTY_ALL = 'AZERTYUIOPQSDFGHJKLMWXCVBN'.split('');
+const AZERTY_CONSONANTS = AZERTY_ALL.filter((l) => CONSONANTS.includes(l));
+const AZERTY_VOWELS = AZERTY_ALL.filter((l) => VOWELS.includes(l));
+
+const btnToggleKb = document.getElementById('btn-toggle-kb');
+const btnToggleKbFinal = document.getElementById('btn-toggle-kb-final');
+let lastKeyboardArgs = null;
+
+function syncKeyboardToggleLabels() {
+  const label = keyboardLayout === 'azerty' ? 'Clavier : AZERTY' : 'Clavier : ABC';
+  if (btnToggleKb) btnToggleKb.textContent = label;
+  if (btnToggleKbFinal) btnToggleKbFinal.textContent = label;
+}
+syncKeyboardToggleLabels();
+
+function toggleKeyboardLayout() {
+  keyboardLayout = keyboardLayout === 'azerty' ? 'abc' : 'azerty';
+  localStorage.setItem(KB_LAYOUT_KEY, keyboardLayout);
+  syncKeyboardToggleLabels();
+  if (!el.keyboardView.classList.contains('hidden') && lastKeyboardArgs) {
+    openLetterKeyboard(...lastKeyboardArgs);
+  }
+  if (!el.finalPickView.classList.contains('hidden')) {
+    renderFinalPickKeyboard();
+  }
+}
+
+btnToggleKb?.addEventListener('click', toggleKeyboardLayout);
+btnToggleKbFinal?.addEventListener('click', toggleKeyboardLayout);
+
+function hasUnrevealedConsonants() {
+  if (!state.currentPuzzle) return false;
+  return [...state.currentPuzzle.text].some((ch) => CONSONANTS.includes(ch) && !state.revealed.has(ch));
+}
+
+function hasUnrevealedVowels() {
+  if (!state.currentPuzzle) return false;
+  return [...state.currentPuzzle.text].some((ch) => VOWELS.includes(ch) && !state.revealed.has(ch));
+}
+
 function updateActionButtons() {
   const player = state.players[state.activePlayer];
   const isHumanTurn = player && !player.isAI && !wheel.isSpinning && isMyOnlineTurn();
-  const remainingVowels = VOWELS.some((v) => !state.usedLetters.has(v));
-  const remainingConsonants = CONSONANTS.some((c) => !state.usedLetters.has(c));
+  const remainingVowels = hasUnrevealedVowels();
+  const remainingConsonants = hasUnrevealedConsonants();
 
   if (state.phase === 'final_spin') {
     el.btnSpin.textContent = 'TOURNER LA PETITE ROUE';
@@ -555,7 +598,7 @@ function updateActionButtons() {
     return;
   }
 
-  el.btnSpin.textContent = 'TOURNER LA ROUE';
+  el.btnSpin.textContent = remainingConsonants ? 'TOURNER' : 'PLUS DE CONSONNES';
   el.btnBuyVowel.classList.remove('hidden');
   el.btnSolve.classList.remove('hidden');
 
@@ -1056,6 +1099,7 @@ function startClassicRound(roundNum, starterIdx) {
   state.roundNumber = roundNum;
   state.activePlayer = starterIdx;
   state.pendingSegment = null;
+  state.announcedNoConsonants = false;
 
   el.phaseBadge.textContent = `MANCHE ${roundNum} / 3`;
   el.timerPill.classList.add('hidden');
@@ -1339,7 +1383,15 @@ function resolveMysteryFlip(player) {
 
 // --- Clavier Consonnes / Voyelles ---
 function openLetterKeyboard(type, title, allowCancel = false) {
-  const letters = type === 'vowel' ? VOWELS : CONSONANTS;
+  lastKeyboardArgs = [type, title, allowCancel];
+  const letters =
+    type === 'vowel'
+      ? keyboardLayout === 'azerty'
+        ? AZERTY_VOWELS
+        : VOWELS
+      : keyboardLayout === 'azerty'
+        ? AZERTY_CONSONANTS
+        : CONSONANTS;
   el.keyboardTitle.textContent = title;
   el.btnCancelKeyboard.classList.toggle('hidden', !allowCancel);
   el.keyboardGrid.innerHTML = '';
@@ -1403,7 +1455,6 @@ function submitLetter(letter, type) {
     }
 
     renderScoreboard();
-    syncOnlineState();
 
     // Vérifier si toutes les lettres sont révélées
     if (isPuzzleCompletelyRevealed()) {
@@ -1411,7 +1462,18 @@ function submitLetter(letter, type) {
       return;
     }
 
-    state.aiTimeout = setTimeout(() => beginPlayerTurn(), 900);
+    // Annoncer dès qu'il n'y a plus aucune consonne à révéler dans l'énigme
+    if (!hasUnrevealedConsonants() && !state.announcedNoConsonants) {
+      state.announcedNoConsonants = true;
+      sound.special();
+      const noConsMsg = "PLUS DE CONSONNES ! On ne peut plus tourner la roue : achetez une voyelle ou proposez l'énigme !";
+      setHostMessage(noConsMsg, 'celebrate');
+      syncOnlineState(noConsMsg);
+    } else {
+      syncOnlineState();
+    }
+
+    state.aiTimeout = setTimeout(() => beginPlayerTurn(), 1100);
   } else {
     sound.buzz();
     renderScoreboard();
@@ -1579,22 +1641,22 @@ function runAITurn() {
     return;
   }
 
-  // Acheter une voyelle si assez d'argent et voyelles restantes
+  // Acheter une voyelle si assez d'argent et voyelles restantes dans l'énigme
   const availVowels = VOWELS.filter((v) => !state.usedLetters.has(v));
-  if (player.roundBank >= VOWEL_COST && availVowels.length && Math.random() < 0.35) {
+  const noConsonantsLeft = !hasUnrevealedConsonants();
+  if (player.roundBank >= VOWEL_COST && hasUnrevealedVowels() && availVowels.length && (noConsonantsLeft || Math.random() < 0.35)) {
     const preferred = ['E', 'A', 'I', 'O', 'U', 'Y'].find((v) => availVowels.includes(v));
     setHostMessage(`${player.name} achète la voyelle "${preferred}"...`);
     state.aiTimeout = setTimeout(() => submitLetter(preferred, 'vowel'), 850);
     return;
   }
 
-  // Sinon tourner la roue
-  const availConsonants = CONSONANTS.filter((c) => !state.usedLetters.has(c));
-  if (!availConsonants.length) {
+  // Plus de consonnes à révéler -> l'IA propose la réponse
+  if (noConsonantsLeft) {
     winClassicRound(player);
     return;
   }
-  triggerSpin(0.9 + Math.random() * 0.3);
+  triggerSpin(0.45 + Math.random() * 0.45);
 }
 
 function aiPickConsonant() {
@@ -1672,7 +1734,7 @@ function renderFinalPickKeyboard() {
   const vLeft = state.finalChosenVowel ? 0 : 1;
   el.finalPickStatus.textContent = `Consonnes restantes : ${cLeft} • Voyelle restante : ${vLeft}`;
 
-  const allLetters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+  const allLetters = keyboardLayout === 'azerty' ? AZERTY_ALL : 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
   el.finalKeyboardGrid.innerHTML = '';
 
   allLetters.forEach((letter) => {

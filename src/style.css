@@ -1404,3 +1404,14 @@ html, body {
   justify-content: flex-start;
   padding-top: 6px;
 }
+
+.keyboard-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.keyboard-header .keyboard-title {
+  text-align: left;
+}
