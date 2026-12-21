@@ -774,17 +774,39 @@ function handleRemoteRoomUpdate(room) {
   el.screenGame.classList.remove('is-final-typing');
 
   if (state.phase === 'tossup') {
-    el.phaseBadge.textContent = `EN LIGNE (${room.code}) • ÉNIGME RAPIDE`;
+    state.tossupNextRound = gs.tossupNextRound || 1;
+    el.phaseBadge.textContent = `EN LIGNE (${room.code}) • ÉNIGME RAPIDE ${state.tossupNextRound}`;
     el.timerPill.classList.add('hidden');
     if (prevPhase !== 'tossup') {
       el.tossupBuzzers.innerHTML = '';
       const myIdx = state.players.findIndex((p) => p.id === state.myPlayerId);
       if (myIdx >= 0) {
         const btn = document.createElement('button');
+        btn.id = 'online-my-buzzer';
         btn.className = 'btn-primary btn-lg';
         btn.textContent = `🔔 BUZZER — ${state.players[myIdx].name}`;
         btn.onclick = () => onTossUpBuzz(myIdx);
         el.tossupBuzzers.appendChild(btn);
+      }
+    }
+    // Verrouiller le buzzer si un autre joueur a buzzé
+    const myBuzzer = el.tossupBuzzers.querySelector('button');
+    if (gs.tossupBuzzedPlayer !== null && gs.tossupBuzzedPlayer !== undefined) {
+      clearInterval(state.tossupTimer);
+      state.tossupBuzzedPlayer = gs.tossupBuzzedPlayer;
+      if (myBuzzer) {
+        myBuzzer.disabled = true;
+        myBuzzer.textContent = `🔒 ${gs.tossupBuzzedName || 'Un joueur'} a buzzé...`;
+      }
+    } else {
+      state.tossupBuzzedPlayer = null;
+      const myIdx = state.players.findIndex((p) => p.id === state.myPlayerId);
+      if (myBuzzer && myIdx >= 0) {
+        myBuzzer.disabled = false;
+        myBuzzer.textContent = `🔔 BUZZER — ${state.players[myIdx].name}`;
+      }
+      if (state.isOnlineHost && !state.tossupTimer) {
+        startTossUpInterval();
       }
     }
     showPlayView('tossup');
@@ -1055,16 +1077,25 @@ function startTossUp(nextRoundNum = 1) {
   showPlayView('tossup');
   setHostMessage(`Énigme Rapide ${nextRoundNum} ! Buzzez dès que vous avez la réponse.`);
 
-  // Créer les buzzers pour les joueurs humains
+  // Créer les buzzers (en ligne : uniquement le buzzer du joueur local)
   el.tossupBuzzers.innerHTML = '';
+  state.tossupBuzzedPlayer = null;
   state.players.forEach((p, idx) => {
     if (p.isAI) return;
+    if (state.mode === 'online' && p.id !== state.myPlayerId) return;
     const btn = document.createElement('button');
     btn.className = 'btn-primary btn-lg';
     btn.textContent = `🔔 BUZZER — ${p.name}`;
     btn.onclick = () => onTossUpBuzz(idx);
     el.tossupBuzzers.appendChild(btn);
   });
+
+  if (state.mode === 'online') {
+    syncOnlineState(`Énigme Rapide ${nextRoundNum} ! Buzzez dès que vous avez la réponse.`, {
+      tossupNextRound: nextRoundNum,
+      tossupBuzzedPlayer: null,
+    });
+  }
 
   startTossUpInterval();
 }
@@ -1073,8 +1104,10 @@ function startTossUpInterval() {
   clearInterval(state.tossupTimer);
   const nextR = state.tossupNextRound || 1;
   state.tossupTimer = setInterval(() => {
+    if (state.tossupBuzzedPlayer !== null) return;
     if (!state.tossupPool.length) {
       clearInterval(state.tossupTimer);
+      state.tossupTimer = null;
       openSummaryModal(
         'Temps écoulé !',
         state.currentPuzzle.text,
@@ -1090,7 +1123,10 @@ function startTossUpInterval() {
     sound.ding(0);
     refreshBoard(nextChar);
     if (state.mode === 'online' && state.isOnlineHost) {
-      syncOnlineState(`Énigme Rapide ${nextR} ! Buzzez dès que vous avez la réponse.`);
+      syncOnlineState(`Énigme Rapide ${nextR} ! Buzzez dès que vous avez la réponse.`, {
+        tossupNextRound: nextR,
+        tossupBuzzedPlayer: null,
+      });
     }
 
     // En mode solo, une IA peut buzzer quand >= 65% des lettres sont révélées
@@ -1098,6 +1134,7 @@ function startTossUpInterval() {
     const ratio = state.revealed.size / Math.max(1, totalUnique);
     if (state.mode === 'solo' && ratio >= 0.65 && Math.random() < 0.35) {
       clearInterval(state.tossupTimer);
+      state.tossupTimer = null;
       const aiIdx = Math.random() < 0.5 ? 1 : 2;
       sound.winRound();
       state.players[aiIdx].totalBank += TOSSUP_REWARD;
@@ -1115,10 +1152,20 @@ function startTossUpInterval() {
 }
 
 function onTossUpBuzz(playerIdx) {
+  if (state.tossupBuzzedPlayer !== null) return;
   clearInterval(state.tossupTimer);
+  state.tossupTimer = null;
   sound.special();
   state.tossupBuzzedPlayer = playerIdx;
-  el.modalSolveTitle.textContent = `${state.players[playerIdx].name} — Énigme Rapide`;
+  const buzzerName = state.players[playerIdx].name;
+  if (state.mode === 'online') {
+    syncOnlineState(`${buzzerName} a buzzé !`, {
+      tossupNextRound: state.tossupNextRound || 1,
+      tossupBuzzedPlayer: playerIdx,
+      tossupBuzzedName: buzzerName,
+    });
+  }
+  el.modalSolveTitle.textContent = `${buzzerName} — Énigme Rapide`;
   el.modalSolveCat.textContent = state.currentPuzzle.category;
   if (el.modalSolvePreview) el.modalSolvePreview.textContent = getMaskedPuzzlePreview();
   el.solveInput.value = '';
@@ -1252,6 +1299,9 @@ window.addEventListener('pointerup', releaseChargeSpin);
 window.addEventListener('pointercancel', releaseChargeSpin);
 
 function handleWheelResult(segment) {
+  // En mode en ligne, seul le joueur actif résout le résultat de la roue
+  if (state.mode === 'online' && !isMyOnlineTurn()) return;
+
   if (state.phase === 'final_spin') {
     handleFinalWheelResult(segment);
     return;
@@ -1608,7 +1658,16 @@ el.btnSolve.addEventListener('click', () => {
 el.btnSolveCancel.addEventListener('click', () => {
   el.modalSolve.classList.add('hidden');
   if (state.phase === 'tossup') {
-    startTossUpInterval();
+    state.tossupBuzzedPlayer = null;
+    if (state.mode === 'online') {
+      syncOnlineState("Personne n'a validé, l'Énigme Rapide continue !", {
+        tossupNextRound: state.tossupNextRound || 1,
+        tossupBuzzedPlayer: null,
+      });
+    }
+    if (state.mode !== 'online' || state.isOnlineHost) {
+      startTossUpInterval();
+    }
   }
 });
 
@@ -1621,6 +1680,7 @@ el.solveForm.addEventListener('submit', (e) => {
   if (state.phase === 'tossup') {
     const pIdx = state.tossupBuzzedPlayer;
     const nextR = state.tossupNextRound || 1;
+    state.tossupBuzzedPlayer = null;
     if (guess === target) {
       sound.winRound();
       state.players[pIdx].totalBank += TOSSUP_REWARD;
@@ -1635,8 +1695,17 @@ el.solveForm.addEventListener('submit', (e) => {
       );
     } else {
       sound.buzz();
-      setHostMessage(`Mauvaise réponse de ${state.players[pIdx].name} ! L'énigme continue...`);
-      startTossUpInterval();
+      const wrongMsg = `Mauvaise réponse de ${state.players[pIdx].name} ! L'énigme continue...`;
+      setHostMessage(wrongMsg);
+      if (state.mode === 'online') {
+        syncOnlineState(wrongMsg, {
+          tossupNextRound: nextR,
+          tossupBuzzedPlayer: null,
+        });
+      }
+      if (state.mode !== 'online' || state.isOnlineHost) {
+        startTossUpInterval();
+      }
     }
     return;
   }
