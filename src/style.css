@@ -1500,3 +1500,28 @@ html, body {
   70% { transform: scale(1.08) rotate(2deg); opacity: 1; }
   100% { transform: scale(1) rotate(0deg); opacity: 1; }
 }
+
+/* Indicateur très clair du joueur actif */
+.player-card.is-active {
+  border-color: #facc15;
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.28) 0%, rgba(11, 34, 66, 0.92) 100%);
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.45);
+}
+
+.turn-pill {
+  display: inline-block;
+  margin-bottom: 2px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-family: 'Montserrat', sans-serif;
+  font-size: 0.58rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  background: #facc15;
+  color: #0f172a;
+}
+
+.turn-pill.is-me {
+  background: #10b981;
+  color: #052e16;
+}

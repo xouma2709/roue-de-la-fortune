@@ -59,14 +59,21 @@ export class WheelRenderer {
   }
 
   spin(power = 0.55) {
+    if (this.isSpinning || !this.segments.length) return null;
+    const clamped = Math.min(1, Math.max(0.15, power));
+    const microJitter = 0.985 + Math.random() * 0.03;
+    const velocity = (0.14 + clamped * 0.42) * microJitter;
+    const startAngle = this.angle;
+    this.spinExact(startAngle, velocity);
+    return { startAngle, velocity };
+  }
+
+  spinExact(startAngle, velocity) {
     if (this.isSpinning || !this.segments.length) return;
     sound.init();
     this.isSpinning = true;
-    const clamped = Math.min(1, Math.max(0.15, power));
-    // Physique réaliste : la puissance dosée contrôle directement la vitesse initiale
-    // (micro-variation réaliste de ±1.5% seulement, pas du pur hasard)
-    const microJitter = 0.985 + Math.random() * 0.03;
-    this.velocity = (0.14 + clamped * 0.42) * microJitter;
+    this.angle = startAngle;
+    this.velocity = velocity;
     this.lastPegIndex = this.getPointerSegmentIndex();
 
     const step = () => {

@@ -543,8 +543,13 @@ function renderScoreboard() {
   el.scoreboard.innerHTML = state.players
     .map((p, idx) => {
       const active = idx === state.activePlayer && state.phase !== 'tossup';
+      const isMe = state.mode === 'online' ? p.id === state.myPlayerId : !p.isAI;
+      const turnBadge = active
+        ? `<div class="turn-pill ${isMe ? 'is-me' : ''}">${isMe ? '▶ À VOUS' : '▶ EN JEU'}</div>`
+        : '';
       return `
         <div class="player-card ${active ? 'is-active' : ''}">
+          ${turnBadge}
           <div class="player-name">${p.name}</div>
           <div class="player-round-score">${fmtMoney(p.roundBank)}</div>
           <div class="player-total-score">Total : ${fmtMoney(p.totalBank)}</div>
@@ -834,11 +839,15 @@ function handleRemoteRoomUpdate(room) {
   refreshBoard();
   if (gs.hostMsg) el.hostBanner.textContent = gs.hostMsg;
 
-  // Animer la roue en direct chez les autres joueurs quand l'adversaire la tourne
+  // Animer exactement la même roue en direct chez les autres joueurs
   if (gs.spinEvent && gs.spinEvent.id !== lastSeenSpinId) {
     lastSeenSpinId = gs.spinEvent.id;
     setPowerMeterUI(gs.spinEvent.power || 0.55);
-    wheel.spin(gs.spinEvent.power || 0.55);
+    if (typeof gs.spinEvent.startAngle === 'number' && typeof gs.spinEvent.velocity === 'number') {
+      wheel.spinExact(gs.spinEvent.startAngle, gs.spinEvent.velocity);
+    } else {
+      wheel.spin(gs.spinEvent.power || 0.55);
+    }
   }
 
   // Afficher le pion Scrabble en direct chez les autres joueurs pendant 2.5s
@@ -1253,10 +1262,15 @@ function triggerSpin(power = 0.55) {
   setPowerMeterUI(power);
   const msg = `${state.players[state.activePlayer].name} lance la roue (${Math.round(power * 100)}%)...`;
   setHostMessage(msg);
+  const spinParams = wheel.spin(power);
   syncOnlineState(msg, {
-    spinEvent: { id: `${Date.now()}_${Math.random()}`, power },
+    spinEvent: {
+      id: `${Date.now()}_${Math.random()}`,
+      power,
+      startAngle: spinParams?.startAngle,
+      velocity: spinParams?.velocity,
+    },
   });
-  wheel.spin(power);
 }
 
 function startChargeSpin(e) {
@@ -1738,13 +1752,19 @@ function winClassicRound(player) {
   const baseGain = Math.max(MIN_ROUND_WIN, player.roundBank);
   const giftBonus = player.hasGift ? GIFT_VALUE : 0;
   const totalGain = baseGain + giftBonus;
+  // Seul le gagnant de la manche empoche ses gains ; les autres perdent leur cagnotte de manche
   player.totalBank += totalGain;
+  state.players.forEach((p) => {
+    p.roundBank = 0;
+    p.hasGift = false;
+  });
   if (!player.isAI) {
     updateStats((s) => {
       s.puzzlesSolved += 1;
     });
   }
   renderScoreboard();
+  syncOnlineState(`${player.name} remporte la manche et empoche ${fmtMoney(totalGain)} !`);
 
   const nextIsFinal = state.roundNumber >= 3;
   const desc = giftBonus
